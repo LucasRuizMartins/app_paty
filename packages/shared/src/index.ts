@@ -4,3 +4,4 @@ export * from './utils/whatsapp.ts';
 export * from './utils/financeiro.ts';
 export * from './utils/rifas.ts';
 export * from './utils/convite.ts';
+export * from './utils/perfil.ts';

@@ -172,7 +172,7 @@ export default function AdminConvitesScreen() {
             {(
               [
                 { valor: 'aluno_responsavel', label: 'Responsável' },
-                { valor: 'aluna', label: 'Aluna (sem financeiro)' },
+                { valor: 'aluna', label: 'Aluna (sem financeiro; 18+ = completo)' },
               ] as const
             ).map((p) => {
               const ativo = perfilDestino === p.valor;

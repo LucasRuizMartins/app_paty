@@ -4,6 +4,7 @@ import {
   calcularValorMensalidade,
   formatarMoedaBRL,
   obterDataLocalIso,
+  resolverPerfilEfetivo,
   type AlunoParaRifa,
   type BilheteRifaItem,
   type ConfiguracoesEscola,
@@ -305,12 +306,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     });
 
-    setUsuario(userData);
+    // Aluna maior de idade e a propria responsavel: recebe o acesso completo do responsavel.
+    const perfilEfetivo = resolverPerfilEfetivo(userData.perfil, alunosList);
+    setUsuario({ ...userData, perfil: perfilEfetivo });
     setAlunos(alunosList);
     setConfigEscola((configRes.data as ConfiguracoesEscola | null) ?? null);
     setTotalAvisosIds((avisosRes.data ?? []).map((a) => a.id));
 
-    if (userData.perfil === 'admin') {
+    if (perfilEfetivo === 'admin') {
       const [mensAnalise, extrasAnalise] = await Promise.all([
         supabase.from('mensalidades').select('id').eq('status', 'em_analise'),
         supabase.from('cobrancas_extras').select('id').eq('status', 'em_analise'),
@@ -325,7 +328,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         atual && alunosList.some((a) => a.id === atual) ? atual : alunosList[0].id
       );
 
-      if (userData.perfil === 'aluno_responsavel') {
+      if (perfilEfetivo === 'aluno_responsavel') {
         const alunoIds = alunosList.map((a) => a.id);
         const [mensRes, extrasRes] = await Promise.all([
           supabase
@@ -349,7 +352,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (
-      userData.perfil === 'aluno_responsavel' &&
+      perfilEfetivo === 'aluno_responsavel' &&
       alunosList.length > 0 &&
       termosAtivosRes.data?.length
     ) {

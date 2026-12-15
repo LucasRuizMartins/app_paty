@@ -246,7 +246,7 @@ export default function ConvitesPage() {
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
               <option value="aluno_responsavel">Responsável / Aluno (Acesso completo)</option>
-              <option value="aluna">Aluna (Sem aba financeira)</option>
+              <option value="aluna">Aluna (Sem aba financeira; maiores de 18 anos recebem acesso completo)</option>
             </select>
           </div>
           <div>

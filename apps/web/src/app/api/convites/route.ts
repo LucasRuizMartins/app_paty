@@ -4,6 +4,7 @@ import {
   mascararTelefoneWhatsapp,
   montarUrlConvite,
   normalizarTelefoneBrasil,
+  resolverPerfilEfetivo,
   type PerfilUsuario,
 } from '@ballet/shared';
 import { criptografarTexto, gerarBlindIndex, gerarTokenConvite } from '@/lib/criptografia';
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
     return erroJson('Informe um número de WhatsApp válido com DDD (ex.: (11) 98765-4321).', 400);
   }
 
-  const perfilDestino: PerfilUsuario =
+  let perfilDestino: PerfilUsuario =
     body.perfilDestino && PERFIS_PERMITIDOS.includes(body.perfilDestino)
       ? body.perfilDestino
       : 'aluno_responsavel';
@@ -104,6 +105,16 @@ export async function POST(request: Request) {
     : [];
 
   const supabaseAdmin = getSupabaseAdmin();
+
+  // Aluna maior de idade e a propria responsavel: o convite passa a dar acesso completo.
+  if (perfilDestino === 'aluna' && alunoIds.length > 0) {
+    const { data: alunosConvite } = await supabaseAdmin
+      .from('alunos')
+      .select('data_nascimento')
+      .in('id', alunoIds);
+    perfilDestino = resolverPerfilEfetivo(perfilDestino, alunosConvite ?? []);
+  }
+
   const [insertRes, configRes] = await Promise.all([
     supabaseAdmin
       .from('convites_cadastro')
@@ -143,6 +154,7 @@ export async function POST(request: Request) {
       linkConvite,
       linkWhatsApp,
       telefoneMascara,
+      perfilDestino,
       expiraEm: insertRes.data.expira_em,
     },
     { status: 201 }

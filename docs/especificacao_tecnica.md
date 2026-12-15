@@ -18,6 +18,7 @@
 3. **Aluna (`aluna` — Novo Perfil):**
    - Interface parecida com a do Responsável, **porém sem nenhuma área ou informação de pagamentos/financeiro**.
    - Acesso a: Início (Próxima Aula, Rifa Ativa, Acesso Rápido e Últimos Avisos), Agenda e Ensaios, **Minhas Rifas** (registro de vendas e pedido de novos números), **Chat da Turma** (sem acesso ao Chat Geral dos Pais), Mural de Avisos e Minhas Medidas/Perfil.
+   - **Aluna maior de idade (18+) = própria responsável:** quando todas as alunas vinculadas ao usuário têm 18 anos completos (`data_nascimento`), o perfil `aluna` é tratado como `aluno_responsavel` (acesso completo: financeiro, Pix, termos LGPD, Chat Geral). Calculado dinamicamente (`resolverPerfilEfetivo` em `packages/shared/src/utils/perfil.ts`), então vale também para contas existentes e quando a aluna completa 18 anos; convites de perfil `aluna` vinculados a alunas 18+ já nascem como `aluno_responsavel`. O banco não muda: as políticas RLS usam `alunos.usuario_id`.
 4. **Professor (`professor` — Preparado para Uso Futuro):**
    - Estrutura de banco (`perfil_usuario`, `turmas.professor_id` e policies RLS) já criada, permanecendo inativa na interface até a escola cadastrar professores.
 
