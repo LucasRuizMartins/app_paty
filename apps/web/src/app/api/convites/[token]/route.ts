@@ -188,15 +188,19 @@ export async function POST(
     return erroJson('Este convite já foi utilizado por outra tentativa simultânea.', 409);
   }
 
-  // Se a administradora pre-vinculou aluno(s) ao convite, transfere a titularidade automaticamente
+  // Se a administradora pre-vinculou aluno(s) ao convite, concede acesso ao novo usuario sem
+  // remover os demais (ex.: aluna maior de idade + responsavel/pagador). O titular
+  // (alunos.usuario_id) nao e alterado.
   const alunoIdsVinculados: string[] = Array.isArray(convite.aluno_ids) ? convite.aluno_ids : [];
   let alunosVinculados = 0;
   if (alunoIdsVinculados.length > 0) {
     const { data: vinculados, error: vinculoErr } = await supabaseAdmin
-      .from('alunos')
-      .update({ usuario_id: novoUserId })
-      .in('id', alunoIdsVinculados)
-      .select('id');
+      .from('alunos_acessos')
+      .upsert(
+        alunoIdsVinculados.map((alunoId) => ({ aluno_id: alunoId, usuario_id: novoUserId })),
+        { onConflict: 'aluno_id,usuario_id', ignoreDuplicates: true }
+      )
+      .select('aluno_id');
     if (vinculoErr) {
       // A conta ja existe e o convite foi consumido: nao desfaz, mas nao reporta vinculo falso.
       console.error('Falha ao vincular alunos ao novo usuario:', vinculoErr.message);

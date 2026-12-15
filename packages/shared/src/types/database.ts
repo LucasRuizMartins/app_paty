@@ -52,6 +52,13 @@ export interface Usuario {
   criado_em: string;
 }
 
+/** Vinculo N:N: todos os usuarios com acesso a uma aluna (inclui o titular alunos.usuario_id). */
+export interface AlunoAcesso {
+  aluno_id: string;
+  usuario_id: string;
+  criado_em: string;
+}
+
 export interface Aluno {
   id: string;
   usuario_id: string;

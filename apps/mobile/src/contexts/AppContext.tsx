@@ -273,8 +273,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       supabase.from('usuarios').select('*').eq('id', authUser.id).maybeSingle(),
       supabase
         .from('alunos')
-        .select('*, matriculas_turma(ativa, turmas(nome))')
-        .eq('usuario_id', authUser.id)
+        .select('*, matriculas_turma(ativa, turmas(nome)), alunos_acessos!inner(usuario_id)')
+        .eq('alunos_acessos.usuario_id', authUser.id)
         .order('nome_completo'),
       supabase.from('configuracoes_escola').select('*').limit(1).maybeSingle(),
       supabase.from('termos_versoes').select('id, tipo').eq('ativo', true),

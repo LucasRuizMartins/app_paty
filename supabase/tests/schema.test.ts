@@ -205,3 +205,27 @@ test('supabase/convites (0008): username unico, colunas PII cifradas, aluno_ids 
   assert.ok(sql0008.includes('token_hash text not null unique'));
   assert.ok(sql0008.includes('alter table public.convites_cadastro enable row level security'));
 });
+
+test('supabase/0009: alunos_acessos permite varios usuarios por aluna e alimenta as funcoes de RLS', () => {
+  const sql0009 = fs.readFileSync(
+    path.join(migrationsDir, '0009_alunos_acessos_multiplos_responsaveis.sql'),
+    'utf8'
+  );
+  assert.match(sql0009, /primary key \(aluno_id, usuario_id\)/);
+  assert.match(sql0009, /alter table public\.alunos_acessos enable row level security/);
+  // backfill do titular atual
+  assert.match(sql0009, /insert into public\.alunos_acessos[\s\S]*from public\.alunos/);
+  // funcoes de autorizacao passam a consultar alunos_acessos, nao so o titular
+  const fnResp = sql0009.match(/function public\.fn_eh_responsavel_do_aluno[\s\S]*?\$\$;/)![0];
+  assert.ok(fnResp.includes('alunos_acessos'));
+  assert.ok(!fnResp.includes('a.usuario_id'));
+  const fnTurma = sql0009.match(/function public\.fn_usuario_pertence_turma[\s\S]*?\$\$;/)![0];
+  assert.ok(fnTurma.includes('alunos_acessos'));
+  // politicas diretas em alunos deixam de depender apenas do titular
+  const politicasAlunos = sql0009.match(/create policy "Responsavel[^;]*on public\.alunos[^;]*;/g) ?? [];
+  assert.equal(politicasAlunos.length, 2);
+  for (const p of politicasAlunos) {
+    assert.ok(p.includes('fn_eh_responsavel_do_aluno(id)'));
+    assert.ok(!p.includes('usuario_id = auth.uid()'));
+  }
+});
