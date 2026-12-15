@@ -94,11 +94,13 @@ interface AppContextValue {
     quantidadeBilhetes: number;
     valorTotal: number;
     comprovanteNome: string;
+    onErro?: (mensagem: string) => void;
   }) => void;
   responderAcertoRifa: (
     acertoId: string,
     aprovar: boolean,
-    motivoRejeicao?: string
+    motivoRejeicao?: string,
+    onErro?: (mensagem: string) => void
   ) => AcertoRifaEstado | null;
   // Albuns de Fotos (Ano > Evento)
   albunsEscola: AlbumComFotos[];
@@ -362,11 +364,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const { data: aceites } = await supabase
         .from('termos_aceite')
-        .select('aluno_id, termo_versao_id, aceito, aceito_em')
+        .select('aluno_id, usuario_id, termo_versao_id, aceito, aceito_em')
         .in('aluno_id', alunoIds)
+        .eq('usuario_id', userData.id)
         .in('termo_versao_id', versaoIds)
         .order('aceito_em', { ascending: false });
 
+      // Cada pessoa com acesso (ex.: aluna 18+ e responsavel) assina os proprios termos.
       const pendente = alunoIds.some((alunoId) =>
         termosAtivos.some((termo) => {
           const registroMaisRecente = (aceites ?? []).find(

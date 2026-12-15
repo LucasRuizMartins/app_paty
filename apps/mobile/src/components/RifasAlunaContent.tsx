@@ -105,6 +105,7 @@ export function RifasAlunaContent() {
       quantidadeBilhetes: bilhetesParaRepassar,
       valorTotal: valorParaRepassar,
       comprovanteNome: nomeArquivo,
+      onErro: setFeedback,
     });
     setFeedback(
       `Comprovante do repasse de ${bilhetesParaRepassar} bilhete(s) (${formatarMoedaBRL(valorParaRepassar)}) enviado para conciliação da Administradora!`

@@ -229,3 +229,17 @@ test('supabase/0009: alunos_acessos permite varios usuarios por aluna e alimenta
     assert.ok(!p.includes('usuario_id = auth.uid()'));
   }
 });
+
+test('supabase/0010: imagem exige ultimo aceite positivo de cada signatario e guarda libera so update aninhado', () => {
+  const sql0010 = fs.readFileSync(
+    path.join(migrationsDir, '0010_autorizacao_imagem_varios_signatarios.sql'),
+    'utf8'
+  );
+  assert.match(sql0010, /distinct on \(ta\.usuario_id\)/);
+  assert.match(sql0010, /bool_and\(ultimo\.aceito\)/);
+  // guarda: autorizacao_imagem_ativa so pode mudar via gatilho aninhado (aceite de termo)
+  assert.match(
+    sql0010,
+    /pg_trigger_depth\(\) = 1 and\s+new\.autorizacao_imagem_ativa is distinct from old\.autorizacao_imagem_ativa/
+  );
+});

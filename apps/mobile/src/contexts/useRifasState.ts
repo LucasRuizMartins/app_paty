@@ -318,6 +318,8 @@ export function useRifasState(turmasAdmin: AdminTurmaResumo[]) {
     quantidadeBilhetes: number;
     valorTotal: number;
     comprovanteNome: string;
+    /** Chamado se a gravacao no servidor falhar (o estado local ja foi revertido). */
+    onErro?: (mensagem: string) => void;
   }) {
     const novo: AcertoRifaEstado = {
       id: gerarId('acerto'),
@@ -348,6 +350,7 @@ export function useRifasState(turmasAdmin: AdminTurmaResumo[]) {
           if (!error) return;
           console.warn('Falha ao gravar acerto de rifa; revertendo estado local:', error.message);
           setAcertosRifa((prev) => prev.filter((a) => a.id !== novo.id));
+          params.onErro?.('Não foi possível enviar o comprovante agora. Tente novamente.');
         });
     }
   }
@@ -355,7 +358,8 @@ export function useRifasState(turmasAdmin: AdminTurmaResumo[]) {
   function responderAcertoRifa(
     acertoId: string,
     aprovar: boolean,
-    motivoRejeicao?: string
+    motivoRejeicao?: string,
+    onErro?: (mensagem: string) => void
   ): AcertoRifaEstado | null {
     const alvo = acertosRifa.find((a) => a.id === acertoId) ?? null;
     if (!alvo || alvo.status !== 'em_analise') return null;
@@ -385,6 +389,7 @@ export function useRifasState(turmasAdmin: AdminTurmaResumo[]) {
           if (!error) return;
           console.warn('Falha ao atualizar acerto de rifa; revertendo estado local:', error.message);
           setAcertosRifa((prev) => prev.map((a) => (a.id === acertoId ? alvo : a)));
+          onErro?.('Não foi possível registrar a resposta do acerto. Tente novamente.');
         });
     }
 
