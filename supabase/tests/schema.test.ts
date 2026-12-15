@@ -243,3 +243,25 @@ test('supabase/0010: imagem exige ultimo aceite positivo de cada signatario e gu
     /pg_trigger_depth\(\) = 1 and\s+new\.autorizacao_imagem_ativa is distinct from old\.autorizacao_imagem_ativa/
   );
 });
+
+test('supabase/0011: titular da aluna e opcional e o gatilho de acesso tolera usuario_id nulo', () => {
+  const sql = fs.readFileSync(
+    path.join(migrationsDir, '0011_alunos_titular_opcional.sql'),
+    'utf8'
+  );
+  assert.match(sql, /alter column usuario_id drop not null/);
+  assert.match(sql, /new\.usuario_id is not null/);
+});
+
+test('supabase/0012: regras de rifa no servidor (solicitacao, aprovacao atomica, resumo, guarda de bilhetes)', () => {
+  const sql = fs.readFileSync(
+    path.join(migrationsDir, '0012_rifas_servidor.sql'),
+    'utf8'
+  );
+  assert.match(sql, /function public\.fn_aprovar_solicitacao_rifa/);
+  assert.match(sql, /function public\.fn_resumo_rifa_por_turma/);
+  assert.match(sql, /function public\.fn_guard_bilhetes_update/);
+  const aprovar = sql.match(/function public\.fn_aprovar_solicitacao_rifa[\s\S]*?\$\$;/)![0];
+  assert.ok(aprovar.includes('fn_eh_admin()'));
+  assert.ok(aprovar.includes('for update'));
+});

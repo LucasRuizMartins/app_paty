@@ -74,6 +74,8 @@ export interface AdminTurmaAlunaStatus {
   tamanhoCollant?: string | null;
   numeracaoSapatilha?: string | null;
   medidasAtualizadasEm?: string | null;
+  /** AAAA-MM-DD */
+  dataNascimento?: string;
 }
 
 export interface AdminTurmaResumo {

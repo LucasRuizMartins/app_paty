@@ -18,12 +18,15 @@ import {
   formatarMoedaBRL,
   extrairIniciais,
   gerarCsvMedidasPorTurma,
+  formatarDataBR,
+  parseDataNascimentoBR,
   parseMedidaNumerica,
   type TipoDesconto,
   type TipoPlanoAluno,
 } from '@ballet/shared';
 import { PreviewRoleSwitch } from '@/components/PreviewRoleSwitch';
 import { useApp } from '@/contexts/AppContext';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { PREVIEW_ALUNOS_ESCOLA, type AdminTurmaAlunaStatus } from '@/lib/previewData';
 import { CARD_SHADOW, COLORS } from '@/theme/colors';
 
@@ -51,6 +54,7 @@ export default function AdminAlunosScreen() {
   } | null>(null);
 
   const [nomeInput, setNomeInput] = useState('');
+  const [nascInput, setNascInput] = useState('');
   const [respInput, setRespInput] = useState('');
   const [whatsInput, setWhatsInput] = useState('');
   const [statusInput, setStatusInput] = useState<'ativo' | 'inativo'>('ativo');
@@ -134,6 +138,7 @@ export default function AdminAlunosScreen() {
   function abrirCadastro() {
     setEditandoAluna(null);
     setNomeInput('');
+    setNascInput('');
     setRespInput('');
     setWhatsInput('');
     setStatusInput('ativo');
@@ -154,6 +159,7 @@ export default function AdminAlunosScreen() {
   function abrirEdicao(item: (typeof listaUnificada)[number]) {
     setEditandoAluna({ aluna: item.aluna, turmaId: item.turmaId });
     setNomeInput(item.aluna.nome);
+    setNascInput(item.aluna.dataNascimento ? formatarDataBR(item.aluna.dataNascimento) : '');
     setRespInput(item.aluna.responsavelNome);
     setWhatsInput(item.aluna.telefoneWhatsapp ?? '');
     setStatusInput(item.statusAluno);
@@ -189,6 +195,12 @@ export default function AdminAlunosScreen() {
       return;
     }
 
+    const nasc = parseDataNascimentoBR(nascInput);
+    if (!nasc.valido) {
+      setFeedback(nasc.erro);
+      return;
+    }
+
     const descNum = planoInput === 'bolsista_parcial' ? parseDesconto(valorDescInput) : null;
 
     if (editandoAluna) {
@@ -212,6 +224,7 @@ export default function AdminAlunosScreen() {
         statusAluno: statusInput,
         autorizacaoImagem: autorizacaoImagemInput,
         novaTurmaId: turmaIdInput === 'sem_turma' ? 'sem_turma' : (turmaAlvoForm?.id ?? 'sem_turma'),
+        dataNascimento: nasc.iso,
         tipoPlano: planoInput,
         tipoDesconto: planoInput === 'bolsista_parcial' ? tipoDescInput : null,
         valorDesconto: descNum,
@@ -244,6 +257,7 @@ export default function AdminAlunosScreen() {
         turmaId: turmaIdInput === 'sem_turma' ? null : (turmaAlvoForm?.id ?? null),
         responsavelNome: respInput,
         telefoneWhatsapp: whatsInput,
+        dataNascimento: nasc.iso,
         tipoPlano: planoInput,
         tipoDesconto: planoInput === 'bolsista_parcial' ? tipoDescInput : null,
         valorDesconto: descNum,
@@ -521,6 +535,25 @@ export default function AdminAlunosScreen() {
                 onChangeText={setNomeInput}
               />
 
+              <Text style={styles.label}>Data de nascimento (DD/MM/AAAA)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="15/03/2010"
+                keyboardType="numbers-and-punctuation"
+                value={nascInput}
+                onChangeText={setNascInput}
+              />
+              <Text style={styles.hintNasc}>
+                Alunas com 18 anos completos têm o mesmo acesso de um responsável.
+              </Text>
+
+              {isSupabaseConfigured && (
+                <Text style={styles.hintNasc}>
+                  O responsável é vinculado pelo convite (Convites WhatsApp): quem aceitar o convite
+                  vinculado a esta aluna passa a ser o titular.
+                </Text>
+              )}
+              {!isSupabaseConfigured && (
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>Responsável</Text>
@@ -542,6 +575,7 @@ export default function AdminAlunosScreen() {
                   />
                 </View>
               </View>
+              )}
 
               {editandoAluna && (
                 <View style={styles.switchesBox}>
@@ -776,6 +810,7 @@ export default function AdminAlunosScreen() {
 }
 
 const styles = StyleSheet.create({
+  hintNasc: { fontSize: 11.5, color: COLORS.textMuted, marginTop: -4 },
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: 18, paddingBottom: 28, gap: 14 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

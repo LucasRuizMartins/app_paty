@@ -61,7 +61,8 @@ export interface AlunoAcesso {
 
 export interface Aluno {
   id: string;
-  usuario_id: string;
+  /** Titular (responsavel financeiro); nulo ate o primeiro responsavel aceitar o convite. */
+  usuario_id: string | null;
   nome_completo: string;
   foto_url?: string | null;
   data_nascimento: string;

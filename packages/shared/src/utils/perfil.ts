@@ -46,3 +46,24 @@ export function resolverPerfilEfetivo(
   }
   return perfil;
 }
+
+/**
+ * Converte "DD/MM/AAAA" (ou "DDMMAAAA") em ISO "AAAA-MM-DD" validando que a data existe,
+ * nao e futura e o ano e plausivel.
+ */
+export function parseDataNascimentoBR(
+  texto: string,
+  hojeIso: string = obterDataLocalIso()
+): { valido: true; iso: string } | { valido: false; erro: string } {
+  const limpo = texto.trim();
+  const m = /^(\d{2})\/?(\d{2})\/?(\d{4})$/.exec(limpo);
+  if (!m) return { valido: false, erro: 'Informe a data de nascimento no formato DD/MM/AAAA.' };
+  const [dia, mes, ano] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const data = new Date(ano, mes - 1, dia);
+  const existe =
+    data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === dia;
+  if (!existe || ano < 1900) return { valido: false, erro: 'Data de nascimento inexistente.' };
+  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  if (iso > hojeIso) return { valido: false, erro: 'A data de nascimento não pode ser futura.' };
+  return { valido: true, iso };
+}

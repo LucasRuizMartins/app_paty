@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularIdade, ehMaiorDeIdade, resolverPerfilEfetivo } from '../src/index.ts';
+import { calcularIdade, ehMaiorDeIdade, parseDataNascimentoBR, resolverPerfilEfetivo } from '../src/index.ts';
 
 test('calcularIdade: considera aniversario ainda nao ocorrido e datas invalidas', () => {
   assert.equal(calcularIdade('2008-06-15', '2026-06-14'), 17);
@@ -25,4 +25,13 @@ test('resolverPerfilEfetivo: aluna maior de idade vira responsavel; demais perfi
   assert.equal(resolverPerfilEfetivo('aluna', [], hoje), 'aluna');
   assert.equal(resolverPerfilEfetivo('admin', adulta, hoje), 'admin');
   assert.equal(resolverPerfilEfetivo('aluno_responsavel', menor, hoje), 'aluno_responsavel');
+});
+
+test('parseDataNascimentoBR: valida formato, existencia e data futura', () => {
+  assert.deepEqual(parseDataNascimentoBR('15/03/2010', '2026-06-01'), { valido: true, iso: '2010-03-15' });
+  assert.deepEqual(parseDataNascimentoBR('15032010', '2026-06-01'), { valido: true, iso: '2010-03-15' });
+  assert.equal(parseDataNascimentoBR('31/02/2010', '2026-06-01').valido, false);
+  assert.equal(parseDataNascimentoBR('2010-03-15', '2026-06-01').valido, false);
+  assert.equal(parseDataNascimentoBR('01/01/2030', '2026-06-01').valido, false);
+  assert.equal(parseDataNascimentoBR('01/01/1850', '2026-06-01').valido, false);
 });

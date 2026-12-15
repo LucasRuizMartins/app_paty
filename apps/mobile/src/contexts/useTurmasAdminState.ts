@@ -79,7 +79,9 @@ function valorDaTurma(turma: AdminTurmaResumo | null, plano: PlanoParams): numbe
 
 type AlunoRow = {
   id: string;
+  usuario_id: string | null;
   nome_completo: string;
+  data_nascimento: string;
   foto_url?: string | null;
   status: 'ativo' | 'inativo';
   tipo_plano: TipoPlanoAluno;
@@ -135,7 +137,9 @@ function mapearAluna(
           valorBase: Number(a.valor_mensalidade_base) || valorTurma,
         }),
     vencimentoMesAtual: mens?.data_vencimento,
-    responsavelNome: a.usuarios?.nome_completo ?? 'Responsável',
+    responsavelNome:
+      a.usuarios?.nome_completo ??
+      (a.usuario_id ? 'Responsável' : 'Aguardando convite do responsável'),
     // O telefone legivel e mascarado desde a 0008 ("(11) •••••-4321"): nao serve para discar.
     telefoneWhatsapp: telefone && !telefone.includes('•') ? telefone : null,
     medidaAlturaCm: a.medida_altura_cm,
@@ -145,6 +149,7 @@ function mapearAluna(
     tamanhoCollant: a.tamanho_collant,
     numeracaoSapatilha: a.numeracao_sapatilha,
     medidasAtualizadasEm: a.medidas_atualizadas_em,
+    dataNascimento: a.data_nascimento,
   };
 }
 
@@ -392,22 +397,48 @@ export function useTurmasAdminState() {
     turmaId: string | null;
     responsavelNome: string;
     telefoneWhatsapp: string;
+    /** AAAA-MM-DD */
+    dataNascimento: string;
     tipoPlano: TipoPlanoAluno;
     tipoDesconto: TipoDesconto | null;
     valorDesconto: number | null;
   }): Promise<Resultado<{ valorFinal: number; turmaNome: string }>> {
-    if (isSupabaseConfigured) {
-      // alunos exige usuario_id (titular) e data_nascimento, que este formulario nao coleta.
-      return {
-        ok: false,
-        erro: 'O cadastro de nova aluna ainda não grava no banco. Cadastre pela carga de dados e vincule o responsável por convite.',
-      };
-    }
     const turma = params.turmaId ? (turmasAdmin.find((t) => t.id === params.turmaId) ?? null) : null;
     const valorFinal = valorDaTurma(turma, params);
+    let id = gerarId('aluno');
+
+    if (isSupabaseConfigured) {
+      // Sem titular ate o primeiro responsavel aceitar o convite vinculado a aluna (0011).
+      const { data, error } = await supabase
+        .from('alunos')
+        .insert({
+          usuario_id: null,
+          nome_completo: params.nome.trim(),
+          data_nascimento: params.dataNascimento,
+          status: 'ativo',
+          tipo_plano: params.tipoPlano,
+          tipo_desconto: params.tipoDesconto,
+          valor_desconto: params.valorDesconto,
+          valor_mensalidade_base: turma?.valorMensalidade ?? 0,
+        })
+        .select('id')
+        .single();
+      if (error || !data) return { ok: false, erro: error?.message ?? 'Falha ao cadastrar a aluna.' };
+      id = data.id;
+
+      if (turma) {
+        const erroMat = await gravarMatricula(id, turma.id, true);
+        if (erroMat) {
+          await supabase.from('alunos').delete().eq('id', id);
+          return { ok: false, erro: erroMat };
+        }
+      }
+    }
+
     const nova: AdminTurmaAlunaStatus = aplicarPlano(
       {
-        id: gerarId('aluno'),
+        id,
+        dataNascimento: params.dataNascimento,
         nome: params.nome.trim(),
         fotoUrl: null,
         corAvatar: CORES_AVATAR[Math.floor(Math.random() * CORES_AVATAR.length)],
@@ -417,8 +448,10 @@ export function useTurmasAdminState() {
         statusMesAtual: 'pendente',
         valorMesAtual: valorFinal,
         vencimentoMesAtual: obterDataLocalIso(),
-        responsavelNome: params.responsavelNome.trim() || params.nome.trim(),
-        telefoneWhatsapp: params.telefoneWhatsapp.trim() || null,
+        responsavelNome: isSupabaseConfigured
+          ? 'Aguardando convite do responsável'
+          : params.responsavelNome.trim() || params.nome.trim(),
+        telefoneWhatsapp: isSupabaseConfigured ? null : params.telefoneWhatsapp.trim() || null,
       },
       params,
       valorFinal
@@ -474,6 +507,7 @@ export function useTurmasAdminState() {
       statusAluno: 'ativo' | 'inativo';
       autorizacaoImagem: boolean;
       novaTurmaId: string;
+      dataNascimento: string;
       medidaAlturaCm: number | null;
       medidaBustoCm: number | null;
       medidaCinturaCm: number | null;
@@ -495,6 +529,7 @@ export function useTurmasAdminState() {
         .from('alunos')
         .update({
           nome_completo: params.nome.trim() || alunaAtual.nome,
+          data_nascimento: params.dataNascimento,
           status: params.statusAluno,
           autorizacao_imagem_ativa: params.autorizacaoImagem,
           tipo_plano: params.tipoPlano,
@@ -521,6 +556,7 @@ export function useTurmasAdminState() {
       telefoneWhatsapp: params.telefoneWhatsapp.trim() || null,
       statusAluno: params.statusAluno,
       autorizacaoImagem: params.autorizacaoImagem,
+      dataNascimento: params.dataNascimento,
       medidaAlturaCm: params.medidaAlturaCm,
       medidaBustoCm: params.medidaBustoCm,
       medidaCinturaCm: params.medidaCinturaCm,

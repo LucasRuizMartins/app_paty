@@ -206,6 +206,19 @@ export async function POST(
       console.error('Falha ao vincular alunos ao novo usuario:', vinculoErr.message);
     }
     alunosVinculados = vinculados?.length ?? 0;
+
+    // O primeiro responsavel a aceitar vira o titular (responsavel financeiro) das alunas
+    // cadastradas sem titular. Alunas que ja tem titular nao sao alteradas.
+    if (convite.perfil_destino === 'aluno_responsavel') {
+      const { error: titularErr } = await supabaseAdmin
+        .from('alunos')
+        .update({ usuario_id: novoUserId })
+        .in('id', alunoIdsVinculados)
+        .is('usuario_id', null);
+      if (titularErr) {
+        console.error('Falha ao definir o titular das alunas:', titularErr.message);
+      }
+    }
   }
 
   return NextResponse.json(
