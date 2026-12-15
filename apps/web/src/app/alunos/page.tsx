@@ -10,6 +10,7 @@ import {
   type Aluno,
 } from '@ballet/shared';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
+import { baixarCsv } from '@/lib/clientHelpers';
 
 type AlunoComTurma = Aluno & { turma_principal: string };
 
@@ -62,13 +63,7 @@ export default function AlunosPage() {
         aluno: a,
       }))
     );
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'relatorio-medidas-alunos.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+    baixarCsv(csv, 'relatorio-medidas-alunos.csv');
   }
 
   async function alternarStatus(aluno: AlunoComTurma) {

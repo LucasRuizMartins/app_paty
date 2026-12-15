@@ -36,11 +36,11 @@ test('criptografia AES-256-GCM: detecta adulteracao de ciphertext, tag, formato 
   // Chave diferente falha na autenticacao GCM
   assert.throws(() => descriptografarTexto(cifrado, CHAVE_HEX_2));
 
-  // Adulteracao de 1 caractere no ciphertext falha na autenticacao GCM
+  // Adulteracao no ciphertext falha na autenticacao GCM. Altera o PRIMEIRO caractere (6 bits
+  // significativos); o ultimo pode conter bits de padding base64url ignorados (teste intermitente).
   const partes = cifrado.split(':');
-  const alterado = `${partes[0]}:${partes[1]}:${partes[2]}:${partes[3].slice(0, -1)}${
-    partes[3].endsWith('A') ? 'B' : 'A'
-  }`;
+  const dados = partes[3];
+  const alterado = `${partes[0]}:${partes[1]}:${partes[2]}:${dados[0] === 'A' ? 'B' : 'A'}${dados.slice(1)}`;
   assert.throws(() => descriptografarTexto(alterado, CHAVE_HEX_1));
 
   // Formato invalido

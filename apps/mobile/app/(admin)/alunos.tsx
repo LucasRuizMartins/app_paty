@@ -16,7 +16,9 @@ import * as ImagePicker from 'expo-image-picker';
 import {
   calcularValorMensalidade,
   formatarMoedaBRL,
+  extrairIniciais,
   gerarCsvMedidasPorTurma,
+  parseMedidaNumerica,
   type TipoDesconto,
   type TipoPlanoAluno,
 } from '@ballet/shared';
@@ -25,17 +27,8 @@ import { useApp } from '@/contexts/AppContext';
 import { PREVIEW_ALUNOS_ESCOLA, type AdminTurmaAlunaStatus } from '@/lib/previewData';
 import { CARD_SHADOW, COLORS } from '@/theme/colors';
 
-function iniciais(nome: string): string {
-  const p = nome.trim().split(/\s+/).filter(Boolean);
-  if (p.length <= 1) return (p[0] ?? '?').slice(0, 2).toUpperCase();
-  return `${p[0][0]}${p[p.length - 1][0]}`.toUpperCase();
-}
-
-function parseMedidaOpcional(texto: string): number | null {
-  const limpo = texto.trim().replace(',', '.');
-  if (!limpo) return null;
-  const num = Number(limpo);
-  return Number.isFinite(num) && num > 0 ? num : null;
+function parseDesconto(texto: string): number {
+  return Math.max(0, Number(texto.replace(',', '.')) || 0);
 }
 
 export default function AdminAlunosScreen() {
@@ -201,10 +194,7 @@ export default function AdminAlunosScreen() {
     tipoPlano: planoInput,
     valorBase: turmaAlvoForm?.valorMensalidade ?? 0,
     tipoDesconto: planoInput === 'bolsista_parcial' ? tipoDescInput : null,
-    valorDesconto:
-      planoInput === 'bolsista_parcial'
-        ? Math.max(0, Number(valorDescInput.replace(',', '.')) || 0)
-        : null,
+    valorDesconto: planoInput === 'bolsista_parcial' ? parseDesconto(valorDescInput) : null,
   });
 
   function salvarModal() {
@@ -213,12 +203,21 @@ export default function AdminAlunosScreen() {
       return;
     }
 
-    const descNum =
-      planoInput === 'bolsista_parcial'
-        ? Math.max(0, Number(valorDescInput.replace(',', '.')) || 0)
-        : null;
+    const descNum = planoInput === 'bolsista_parcial' ? parseDesconto(valorDescInput) : null;
 
     if (editandoAluna) {
+      const medidas = [
+        ['altura', alturaInput],
+        ['busto', bustoInput],
+        ['cintura', cinturaInput],
+        ['quadril', quadrilInput],
+      ].map(([rotulo, texto]) => ({ rotulo, parsed: parseMedidaNumerica(texto) }));
+      const invalida = medidas.find((m) => !m.parsed.valido);
+      if (invalida) {
+        setFeedback(`Medida de ${invalida.rotulo} inválida: use um número entre 0 e 300 (cm).`);
+        return;
+      }
+      const [altura, busto, cintura, quadril] = medidas.map((m) => m.parsed.numero);
       const res = atualizarCadastroAluna({
         alunoId: editandoAluna.aluna.id,
         nome: nomeInput,
@@ -230,10 +229,10 @@ export default function AdminAlunosScreen() {
         tipoPlano: planoInput,
         tipoDesconto: planoInput === 'bolsista_parcial' ? tipoDescInput : null,
         valorDesconto: descNum,
-        medidaAlturaCm: parseMedidaOpcional(alturaInput),
-        medidaBustoCm: parseMedidaOpcional(bustoInput),
-        medidaCinturaCm: parseMedidaOpcional(cinturaInput),
-        medidaQuadrilCm: parseMedidaOpcional(quadrilInput),
+        medidaAlturaCm: altura,
+        medidaBustoCm: busto,
+        medidaCinturaCm: cintura,
+        medidaQuadrilCm: quadril,
         tamanhoCollant: collantInput.trim() || null,
         numeracaoSapatilha: sapatilhaInput.trim() || null,
       });
@@ -400,7 +399,7 @@ export default function AdminAlunosScreen() {
                   {aluna.fotoUrl ? (
                     <Image source={{ uri: aluna.fotoUrl }} style={{ width: '100%', height: '100%' }} />
                   ) : (
-                    <Text style={styles.avatarText}>{iniciais(aluna.nome)}</Text>
+                    <Text style={styles.avatarText}>{extrairIniciais(aluna.nome)}</Text>
                   )}
                 </View>
                 <View style={{ flex: 1 }}>
@@ -513,7 +512,7 @@ export default function AdminAlunosScreen() {
                     {fotoInput ? (
                       <Image source={{ uri: fotoInput }} style={{ width: '100%', height: '100%' }} />
                     ) : (
-                      <Text style={styles.avatarText}>{iniciais(nomeInput || editandoAluna.aluna.nome)}</Text>
+                      <Text style={styles.avatarText}>{extrairIniciais(nomeInput || editandoAluna.aluna.nome)}</Text>
                     )}
                   </View>
                   <TouchableOpacity style={styles.btnFoto} onPress={escolherFotoAluna}>

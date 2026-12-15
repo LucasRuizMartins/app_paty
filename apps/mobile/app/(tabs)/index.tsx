@@ -20,6 +20,7 @@ import {
   type GradeHoraria,
 } from '@ballet/shared';
 import { SeletorAlunoHeader } from '@/components/SeletorAlunoHeader';
+import { QuickAction } from '@/components/QuickAction';
 import { useApp } from '@/contexts/AppContext';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
@@ -603,25 +604,6 @@ export default function InicioScreen() {
   );
 }
 
-function QuickAction({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity activeOpacity={0.8} style={styles.quickBtn} onPress={onPress}>
-      <View style={styles.quickIconBox}>
-        <Ionicons name={icon} size={20} color={COLORS.primary} />
-      </View>
-      <Text style={styles.quickLabel}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
@@ -918,31 +900,6 @@ const styles = StyleSheet.create({
   quickGrid: {
     flexDirection: 'row',
     gap: 10,
-  },
-  quickBtn: {
-    flex: 1,
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    ...CARD_SHADOW,
-  },
-  quickIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: COLORS.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickLabel: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
   },
   vazio: {
     fontSize: 13,

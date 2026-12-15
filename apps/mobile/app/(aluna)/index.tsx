@@ -11,6 +11,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { formatarDataBR } from '@ballet/shared';
 import { PreviewRoleSwitch } from '@/components/PreviewRoleSwitch';
+import { QuickAction } from '@/components/QuickAction';
 import { useApp } from '@/contexts/AppContext';
 import {
   PREVIEW_AVISOS,
@@ -248,25 +249,6 @@ export default function AlunaInicioScreen() {
   );
 }
 
-function QuickAction({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity activeOpacity={0.8} style={styles.quickBtn} onPress={onPress}>
-      <View style={styles.quickIconBox}>
-        <Ionicons name={icon} size={20} color={COLORS.primary} />
-      </View>
-      <Text style={styles.quickLabel}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: 18, paddingBottom: 28, gap: 16 },
@@ -344,27 +326,6 @@ const styles = StyleSheet.create({
   },
   btnPrimarioText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
   quickGrid: { flexDirection: 'row', gap: 10 },
-  quickBtn: {
-    flex: 1,
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    ...CARD_SHADOW,
-  },
-  quickIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: COLORS.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textPrimary },
   vazio: { fontSize: 13, color: COLORS.textMuted },
   avisoItem: { paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.divider, gap: 6 },
   avisoTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import {
   calcularValorMensalidade,
+  extrairIniciais,
   formatarDataBR,
   formatarMoedaBRL,
   gerarLinkWhatsAppCobranca,
@@ -22,6 +23,7 @@ import {
   type TipoPlanoAluno,
 } from '@ballet/shared';
 import { PreviewRoleSwitch } from '@/components/PreviewRoleSwitch';
+import { gerarId } from '@/lib/ids';
 import { useApp } from '@/contexts/AppContext';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
@@ -32,12 +34,6 @@ import {
 import { CARD_SHADOW, COLORS } from '@/theme/colors';
 
 const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-
-function extrairIniciais(nome: string): string {
-  const p = nome.trim().split(/\s+/).filter(Boolean);
-  if (p.length <= 1) return (p[0] ?? '?').slice(0, 2).toUpperCase();
-  return `${p[0][0]}${p[p.length - 1][0]}`.toUpperCase();
-}
 
 function AvatarFotoAluna({
   nome,
@@ -439,7 +435,7 @@ export default function AdminAgendaScreen() {
     }
 
     let novo: EventoCalendario = {
-      id: `ev-${Date.now()}`,
+      id: gerarId('ev'),
       turma_id: null,
       tipo: 'ensaio_extra',
       titulo: titulo.trim(),

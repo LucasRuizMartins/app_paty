@@ -11,6 +11,7 @@ import {
   type PerfilUsuario,
 } from '@ballet/shared';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
+import { cabecalhosAuth, obterAccessToken } from '@/lib/clientHelpers';
 
 interface ConviteResumo {
   id: string;
@@ -46,14 +47,11 @@ export default function ConvitesPage() {
   const carregarConvites = useCallback(async () => {
     if (!isSupabaseConfigured) return;
     const supabase = getSupabaseClient();
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData.session?.access_token;
+    const token = await obterAccessToken();
     if (!token) return;
 
     const [resp, alunosRes] = await Promise.all([
-      fetch('/api/convites', {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
+      fetch('/api/convites', { headers: cabecalhosAuth(token) }),
       supabase.from('alunos').select('id, nome_completo').eq('status', 'ativo').order('nome_completo'),
     ]);
     if (resp.ok) {
@@ -123,9 +121,7 @@ export default function ConvitesPage() {
 
     setEnviando(true);
     try {
-      const supabase = getSupabaseClient();
-      const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
+      const accessToken = await obterAccessToken();
       if (!accessToken) {
         setFeedback('Sessão expirada. Faça login novamente.');
         return;
@@ -133,10 +129,7 @@ export default function ConvitesPage() {
 
       const resp = await fetch('/api/convites', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
+        headers: cabecalhosAuth(accessToken, true),
         body: JSON.stringify({
           telefoneWhatsapp,
           nomeResponsavel,
@@ -171,17 +164,12 @@ export default function ConvitesPage() {
       );
       return;
     }
-    const supabase = getSupabaseClient();
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
+    const accessToken = await obterAccessToken();
     if (!accessToken) return;
 
     const resp = await fetch('/api/convites', {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-      },
+      headers: cabecalhosAuth(accessToken, true),
       body: JSON.stringify({ id }),
     });
     if (resp.ok) {

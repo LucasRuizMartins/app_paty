@@ -37,11 +37,18 @@ export function montarMensagemWhatsApp(
     .replaceAll('{vencimento}', params.vencimentoFormatado);
 }
 
-export function gerarLinkWhatsAppCobranca(params: WhatsAppCobrancaParams): string {
-  const numero = normalizarTelefoneBrasil(params.telefoneWhatsapp);
+/**
+ * Monta o link wa.me com a mensagem pre-preenchida.
+ * Lanca erro se o telefone nao tiver digitos.
+ */
+export function montarLinkWhatsApp(telefone: string, mensagem: string): string {
+  const numero = normalizarTelefoneBrasil(telefone);
   if (!numero) {
     throw new Error('Telefone WhatsApp do responsavel nao informado.');
   }
-  const mensagem = montarMensagemWhatsApp(params);
   return `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`;
+}
+
+export function gerarLinkWhatsAppCobranca(params: WhatsAppCobrancaParams): string {
+  return montarLinkWhatsApp(params.telefoneWhatsapp, montarMensagemWhatsApp(params));
 }

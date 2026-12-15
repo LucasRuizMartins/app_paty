@@ -1,28 +1,32 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { validarSenhaForte, validarUsername } from '@ballet/shared';
+import { criptografarTexto, descriptografarTexto, hashTokenConvite } from '@/lib/criptografia';
 import {
-  chaveCriptografiaConfigurada,
-  criptografarTexto,
-  descriptografarTexto,
-  hashTokenConvite,
-} from '@/lib/criptografia';
-import { getSupabaseAdmin, isSupabaseAdminConfigured } from '@/lib/supabaseAdmin';
+  descriptografarOuNull,
+  erroJson,
+  lerCorpoJson,
+  tokenConviteValido,
+  validarConviteUtilizavel,
+  verificarConfiguracaoServidor,
+} from '@/lib/apiHelpers';
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+
+const OPCOES_CONVITES = {
+  exigeCriptografia: true,
+  mensagem: 'Serviço de convites não configurado no servidor.',
+};
 
 export async function GET(
   _request: Request,
   context: { params: Promise<{ token: string }> }
 ) {
-  if (!isSupabaseAdminConfigured() || !chaveCriptografiaConfigurada()) {
-    return NextResponse.json(
-      { erro: 'Serviço de convites não configurado no servidor.' },
-      { status: 503 }
-    );
-  }
+  const naoConfigurado = verificarConfiguracaoServidor(OPCOES_CONVITES);
+  if (naoConfigurado) return naoConfigurado;
 
   const { token } = await context.params;
-  if (!token || token.length < 16) {
-    return NextResponse.json({ erro: 'Link de convite inválido.' }, { status: 400 });
+  if (!tokenConviteValido(token)) {
+    return erroJson('Link de convite inválido.', 400);
   }
 
   const tokenHash = hashTokenConvite(token);
@@ -41,29 +45,12 @@ export async function GET(
 
   const convite = conviteRes.data;
   if (!convite) {
-    return NextResponse.json({ erro: 'Convite não encontrado.' }, { status: 404 });
+    return erroJson('Convite não encontrado.', 404);
   }
-  if (convite.revogado_em) {
-    return NextResponse.json({ erro: 'Este convite foi revogado pela escola.' }, { status: 410 });
-  }
-  if (convite.usado_em) {
-    return NextResponse.json({ erro: 'Este convite já foi utilizado.' }, { status: 410 });
-  }
-  if (new Date(convite.expira_em).getTime() <= Date.now()) {
-    return NextResponse.json(
-      { erro: 'Este convite expirou. Solicite um novo link à diretoria.' },
-      { status: 410 }
-    );
-  }
+  const invalido = validarConviteUtilizavel(convite);
+  if (invalido) return invalido;
 
-  let nomeResponsavel = '';
-  if (convite.nome_responsavel_enc) {
-    try {
-      nomeResponsavel = descriptografarTexto(convite.nome_responsavel_enc);
-    } catch {
-      nomeResponsavel = '';
-    }
-  }
+  const nomeResponsavel = descriptografarOuNull(convite.nome_responsavel_enc) ?? '';
 
   return NextResponse.json({
     valido: true,
@@ -79,41 +66,34 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ token: string }> }
 ) {
-  if (!isSupabaseAdminConfigured() || !chaveCriptografiaConfigurada()) {
-    return NextResponse.json(
-      { erro: 'Serviço de convites não configurado no servidor.' },
-      { status: 503 }
-    );
-  }
+  const naoConfigurado = verificarConfiguracaoServidor(OPCOES_CONVITES);
+  if (naoConfigurado) return naoConfigurado;
 
   const { token } = await context.params;
-  if (!token || token.length < 16) {
-    return NextResponse.json({ erro: 'Link de convite inválido.' }, { status: 400 });
+  if (!tokenConviteValido(token)) {
+    return erroJson('Link de convite inválido.', 400);
   }
 
-  let body: { nomeCompleto?: string; username?: string; senha?: string };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ erro: 'Corpo JSON inválido.' }, { status: 400 });
-  }
+  const leitura = await lerCorpoJson<{ nomeCompleto?: string; username?: string; senha?: string }>(
+    request
+  );
+  if ('resposta' in leitura) return leitura.resposta;
+  const body = leitura.corpo;
 
   const nomeCompleto = (body.nomeCompleto ?? '').trim();
   if (nomeCompleto.length < 3) {
-    return NextResponse.json(
-      { erro: 'Informe seu nome completo (mínimo 3 caracteres).' },
-      { status: 400 }
-    );
+    return erroJson('Informe seu nome completo (mínimo 3 caracteres).', 400);
   }
 
   const checkUser = validarUsername(body.username ?? '');
   if (!checkUser.valido) {
-    return NextResponse.json({ erro: checkUser.erro }, { status: 400 });
+    return erroJson(checkUser.erro ?? 'Nome de usuário inválido.', 400);
   }
 
-  const checkSenha = validarSenhaForte(body.senha ?? '');
+  const senha = body.senha ?? '';
+  const checkSenha = validarSenhaForte(senha);
   if (!checkSenha.valida) {
-    return NextResponse.json({ erro: checkSenha.erro }, { status: 400 });
+    return erroJson(checkSenha.erro ?? 'Senha inválida.', 400);
   }
 
   const tokenHash = hashTokenConvite(token);
@@ -126,27 +106,20 @@ export async function POST(
     .maybeSingle();
 
   if (!convite) {
-    return NextResponse.json({ erro: 'Convite não encontrado.' }, { status: 404 });
+    return erroJson('Convite não encontrado.', 404);
   }
-  if (convite.revogado_em || convite.usado_em) {
-    return NextResponse.json({ erro: 'Este convite já foi usado ou revogado.' }, { status: 410 });
-  }
-  if (new Date(convite.expira_em).getTime() <= Date.now()) {
-    return NextResponse.json({ erro: 'Este convite expirou.' }, { status: 410 });
-  }
+  const invalido = validarConviteUtilizavel(convite);
+  if (invalido) return invalido;
 
   // Checa unicidade do username antes de criar conta no Auth
   const { data: existente } = await supabaseAdmin
     .from('usuarios')
     .select('id')
-    .ilike('username', checkUser.normalizado)
+    .eq('username', checkUser.normalizado)
     .maybeSingle();
 
   if (existente) {
-    return NextResponse.json(
-      { erro: 'Este nome de usuário já está em uso. Escolha outro.' },
-      { status: 409 }
-    );
+    return erroJson('Este nome de usuário já está em uso. Escolha outro.', 409);
   }
 
   // Descriptografa e re-criptografa o WhatsApp com IV novo para o registro do usuario
@@ -154,16 +127,13 @@ export async function POST(
   try {
     telefoneReal = descriptografarTexto(convite.telefone_whatsapp_enc);
   } catch {
-    return NextResponse.json(
-      { erro: 'Falha ao validar os dados protegidos do convite.' },
-      { status: 500 }
-    );
+    return erroJson('Falha ao validar os dados protegidos do convite.', 500);
   }
 
   const emailInterno = `${crypto.randomUUID()}@auth.escolaballet.local`;
   const { data: createdAuth, error: authError } = await supabaseAdmin.auth.admin.createUser({
     email: emailInterno,
-    password: body.senha!,
+    password: senha,
     email_confirm: true,
     user_metadata: {
       username: checkUser.normalizado,
@@ -172,10 +142,7 @@ export async function POST(
   });
 
   if (authError || !createdAuth.user) {
-    return NextResponse.json(
-      { erro: authError?.message ?? 'Não foi possível criar sua conta.' },
-      { status: 500 }
-    );
+    return erroJson(authError?.message ?? 'Não foi possível criar sua conta.', 500);
   }
 
   const novoUserId = createdAuth.user.id;
@@ -198,16 +165,9 @@ export async function POST(
 
   if (insertUserErr) {
     await supabaseAdmin.auth.admin.deleteUser(novoUserId);
-    const status = insertUserErr.code === '23505' ? 409 : 500;
-    return NextResponse.json(
-      {
-        erro:
-          insertUserErr.code === '23505'
-            ? 'Este nome de usuário já está em uso. Escolha outro.'
-            : insertUserErr.message,
-      },
-      { status }
-    );
+    return insertUserErr.code === '23505'
+      ? erroJson('Este nome de usuário já está em uso. Escolha outro.', 409)
+      : erroJson(insertUserErr.message, 500);
   }
 
   // Marca o convite como usado de forma atomica (evita corrida de duplo uso)
@@ -225,19 +185,23 @@ export async function POST(
 
   if (updateConvErr || !conviteAtualizado) {
     await supabaseAdmin.auth.admin.deleteUser(novoUserId);
-    return NextResponse.json(
-      { erro: 'Este convite já foi utilizado por outra tentativa simultânea.' },
-      { status: 409 }
-    );
+    return erroJson('Este convite já foi utilizado por outra tentativa simultânea.', 409);
   }
 
   // Se a administradora pre-vinculou aluno(s) ao convite, transfere a titularidade automaticamente
   const alunoIdsVinculados: string[] = Array.isArray(convite.aluno_ids) ? convite.aluno_ids : [];
+  let alunosVinculados = 0;
   if (alunoIdsVinculados.length > 0) {
-    await supabaseAdmin
+    const { data: vinculados, error: vinculoErr } = await supabaseAdmin
       .from('alunos')
       .update({ usuario_id: novoUserId })
-      .in('id', alunoIdsVinculados);
+      .in('id', alunoIdsVinculados)
+      .select('id');
+    if (vinculoErr) {
+      // A conta ja existe e o convite foi consumido: nao desfaz, mas nao reporta vinculo falso.
+      console.error('Falha ao vincular alunos ao novo usuario:', vinculoErr.message);
+    }
+    alunosVinculados = vinculados?.length ?? 0;
   }
 
   return NextResponse.json(
@@ -245,7 +209,7 @@ export async function POST(
       ok: true,
       username: checkUser.normalizado,
       telefoneMascara: convite.telefone_whatsapp_mascara,
-      alunosVinculados: alunoIdsVinculados.length,
+      alunosVinculados,
       deepLinkApp: 'escolaballet://login',
     },
     { status: 201 }

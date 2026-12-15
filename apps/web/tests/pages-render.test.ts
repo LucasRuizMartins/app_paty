@@ -216,7 +216,9 @@ test('web/inadimplencia e .well-known: descriptografia admin sob demanda e endpo
 
   const inadApi = fs.readFileSync(path.join(srcRoot, 'app/api/admin/inadimplencia/route.ts'), 'utf8');
   assert.ok(inadApi.includes('descriptografarTexto'));
-  assert.ok(inadApi.includes('verificarAdminPorBearer'));
+  assert.ok(inadApi.includes('exigirAdmin'));
+  const apiHelpers = fs.readFileSync(path.join(srcRoot, 'lib/apiHelpers.ts'), 'utf8');
+  assert.ok(apiHelpers.includes('verificarAdminPorBearer'));
 
   const assetLinks = fs.readFileSync(
     path.join(srcRoot, 'app/.well-known/assetlinks.json/route.ts'),

@@ -18,6 +18,7 @@ import {
   type PerfilUsuario,
 } from '@ballet/shared';
 import { PreviewRoleSwitch } from '@/components/PreviewRoleSwitch';
+import { gerarId } from '@/lib/ids';
 import { useApp } from '@/contexts/AppContext';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { CARD_SHADOW, COLORS } from '@/theme/colors';
@@ -49,7 +50,7 @@ export default function AdminConvitesScreen() {
     const webBaseUrl = (process.env.EXPO_PUBLIC_WEB_APP_URL ?? '').trim().replace(/\/+$/, '');
 
     if (!isSupabaseConfigured || !webBaseUrl) {
-      const tokenDemo = `preview-${Date.now()}`;
+      const tokenDemo = gerarId('preview');
       const linkConvite = montarUrlConvite(
         webBaseUrl || 'https://sua-escola.vercel.app',
         tokenDemo

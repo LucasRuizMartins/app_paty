@@ -6,20 +6,21 @@ import {
   normalizarTelefoneBrasil,
   type PerfilUsuario,
 } from '@ballet/shared';
+import { criptografarTexto, gerarBlindIndex, gerarTokenConvite } from '@/lib/criptografia';
 import {
-  chaveCriptografiaConfigurada,
-  criptografarTexto,
-  descriptografarTexto,
-  gerarBlindIndex,
-  gerarTokenConvite,
-} from '@/lib/criptografia';
-import {
-  getSupabaseAdmin,
-  isSupabaseAdminConfigured,
-  verificarAdminPorBearer,
-} from '@/lib/supabaseAdmin';
+  descriptografarOuNull,
+  erroJson,
+  exigirAdmin,
+  lerCorpoJson,
+} from '@/lib/apiHelpers';
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 
 const PERFIS_PERMITIDOS: PerfilUsuario[] = ['aluno_responsavel', 'aluna'];
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OPCOES_CONVITES = {
+  exigeCriptografia: true,
+  mensagem: 'Configure SUPABASE_SERVICE_ROLE_KEY e DATA_ENCRYPTION_KEY no servidor.',
+};
 
 function resolverBaseUrl(request: Request): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
@@ -31,17 +32,8 @@ function resolverBaseUrl(request: Request): string {
 }
 
 export async function GET(request: Request) {
-  if (!isSupabaseAdminConfigured() || !chaveCriptografiaConfigurada()) {
-    return NextResponse.json(
-      { erro: 'Configure SUPABASE_SERVICE_ROLE_KEY e DATA_ENCRYPTION_KEY no servidor.' },
-      { status: 503 }
-    );
-  }
-
-  const auth = await verificarAdminPorBearer(request);
-  if (!auth.ok) {
-    return NextResponse.json({ erro: auth.erro }, { status: auth.status });
-  }
+  const guarda = await exigirAdmin(request, OPCOES_CONVITES);
+  if ('resposta' in guarda) return guarda.resposta;
 
   const supabaseAdmin = getSupabaseAdmin();
   const { data, error } = await supabaseAdmin
@@ -53,65 +45,40 @@ export async function GET(request: Request) {
     .limit(30);
 
   if (error) {
-    return NextResponse.json({ erro: error.message }, { status: 500 });
+    return erroJson(error.message, 500);
   }
 
-  const convites = (data ?? []).map((c) => {
-    let nomeResponsavel: string | null = null;
-    if (c.nome_responsavel_enc) {
-      try {
-        nomeResponsavel = descriptografarTexto(c.nome_responsavel_enc);
-      } catch {
-        nomeResponsavel = null;
-      }
-    }
-    return {
-      id: c.id,
-      telefoneMascara: c.telefone_whatsapp_mascara,
-      nomeResponsavel,
-      perfilDestino: c.perfil_destino,
-      expiraEm: c.expira_em,
-      usadoEm: c.usado_em,
-      revogadoEm: c.revogado_em,
-      criadoEm: c.criado_em,
-    };
-  });
+  const convites = (data ?? []).map((c) => ({
+    id: c.id,
+    telefoneMascara: c.telefone_whatsapp_mascara,
+    nomeResponsavel: descriptografarOuNull(c.nome_responsavel_enc),
+    perfilDestino: c.perfil_destino,
+    expiraEm: c.expira_em,
+    usadoEm: c.usado_em,
+    revogadoEm: c.revogado_em,
+    criadoEm: c.criado_em,
+  }));
 
   return NextResponse.json({ convites });
 }
 
 export async function POST(request: Request) {
-  if (!isSupabaseAdminConfigured() || !chaveCriptografiaConfigurada()) {
-    return NextResponse.json(
-      { erro: 'Configure SUPABASE_SERVICE_ROLE_KEY e DATA_ENCRYPTION_KEY no servidor.' },
-      { status: 503 }
-    );
-  }
+  const guarda = await exigirAdmin(request, OPCOES_CONVITES);
+  if ('resposta' in guarda) return guarda.resposta;
 
-  const auth = await verificarAdminPorBearer(request);
-  if (!auth.ok) {
-    return NextResponse.json({ erro: auth.erro }, { status: auth.status });
-  }
-
-  let body: {
+  const leitura = await lerCorpoJson<{
     telefoneWhatsapp?: string;
     nomeResponsavel?: string;
     perfilDestino?: PerfilUsuario;
     expiracaoHoras?: number;
     alunoIds?: string[];
-  };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ erro: 'Corpo JSON inválido.' }, { status: 400 });
-  }
+  }>(request);
+  if ('resposta' in leitura) return leitura.resposta;
+  const body = leitura.corpo;
 
   const telefoneNormalizado = normalizarTelefoneBrasil(body.telefoneWhatsapp ?? '');
   if (!telefoneNormalizado || telefoneNormalizado.length < 12) {
-    return NextResponse.json(
-      { erro: 'Informe um número de WhatsApp válido com DDD (ex.: (11) 98765-4321).' },
-      { status: 400 }
-    );
+    return erroJson('Informe um número de WhatsApp válido com DDD (ex.: (11) 98765-4321).', 400);
   }
 
   const perfilDestino: PerfilUsuario =
@@ -132,9 +99,8 @@ export async function POST(request: Request) {
   const nomeEnc = nomeLimpo ? criptografarTexto(nomeLimpo) : null;
   const expiraEm = new Date(Date.now() + expiracaoHoras * 3600 * 1000).toISOString();
 
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const alunoIds = Array.isArray(body.alunoIds)
-    ? Array.from(new Set(body.alunoIds.filter((id) => typeof id === 'string' && uuidRegex.test(id))))
+    ? Array.from(new Set(body.alunoIds.filter((id) => typeof id === 'string' && UUID_REGEX.test(id))))
     : [];
 
   const supabaseAdmin = getSupabaseAdmin();
@@ -150,7 +116,7 @@ export async function POST(request: Request) {
         perfil_destino: perfilDestino,
         aluno_ids: alunoIds,
         expira_em: expiraEm,
-        criado_por: auth.userId,
+        criado_por: guarda.userId,
       })
       .select('id, expira_em')
       .single(),
@@ -158,10 +124,7 @@ export async function POST(request: Request) {
   ]);
 
   if (insertRes.error || !insertRes.data) {
-    return NextResponse.json(
-      { erro: insertRes.error?.message ?? 'Falha ao registrar convite.' },
-      { status: 500 }
-    );
+    return erroJson(insertRes.error?.message ?? 'Falha ao registrar convite.', 500);
   }
 
   const nomeEscola = configRes.data?.nome_escola ?? 'Escola de Ballet';
@@ -187,33 +150,30 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  if (!isSupabaseAdminConfigured()) {
-    return NextResponse.json({ erro: 'Servidor não configurado.' }, { status: 503 });
-  }
-  const auth = await verificarAdminPorBearer(request);
-  if (!auth.ok) {
-    return NextResponse.json({ erro: auth.erro }, { status: auth.status });
-  }
+  const guarda = await exigirAdmin(request);
+  if ('resposta' in guarda) return guarda.resposta;
 
-  let body: { id?: string };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ erro: 'Corpo JSON inválido.' }, { status: 400 });
-  }
+  const leitura = await lerCorpoJson<{ id?: string }>(request);
+  if ('resposta' in leitura) return leitura.resposta;
+  const body = leitura.corpo;
   if (!body.id) {
-    return NextResponse.json({ erro: 'ID do convite obrigatório.' }, { status: 400 });
+    return erroJson('ID do convite obrigatório.', 400);
   }
 
   const supabaseAdmin = getSupabaseAdmin();
-  const { error } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from('convites_cadastro')
     .update({ revogado_em: new Date().toISOString() })
     .eq('id', body.id)
-    .is('usado_em', null);
+    .is('usado_em', null)
+    .is('revogado_em', null)
+    .select('id');
 
   if (error) {
-    return NextResponse.json({ erro: error.message }, { status: 500 });
+    return erroJson(error.message, 500);
+  }
+  if (!data || data.length === 0) {
+    return erroJson('Convite não encontrado, já utilizado ou já revogado.', 404);
   }
   return NextResponse.json({ ok: true });
 }

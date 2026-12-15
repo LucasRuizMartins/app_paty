@@ -9,6 +9,7 @@ import {
   type LinhaRelatorioFinanceiro,
 } from '@ballet/shared';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
+import { baixarCsv } from '@/lib/clientHelpers';
 
 interface ResumoPeriodo {
   mensalidadesPagas: number;
@@ -227,13 +228,7 @@ export default function DashboardFinanceiroPage() {
 
   function handleExportCsv() {
     const csv = gerarCsvFechamentoFinanceiro(competencia, resumo.linhasExportacao);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `fechamento-financeiro-${ano}-${String(mes).padStart(2, '0')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    baixarCsv(csv, `fechamento-financeiro-${ano}-${String(mes).padStart(2, '0')}.csv`);
   }
 
   return (

@@ -1,4 +1,4 @@
-import { normalizarTelefoneBrasil } from './whatsapp.ts';
+import { montarLinkWhatsApp, normalizarTelefoneBrasil } from './whatsapp.ts';
 
 const USERNAMES_RESERVADOS = new Set([
   'admin',
@@ -105,10 +105,6 @@ export interface WhatsAppConviteParams {
 }
 
 export function gerarLinkWhatsAppConvite(params: WhatsAppConviteParams): string {
-  const numero = normalizarTelefoneBrasil(params.telefoneWhatsapp);
-  if (!numero) {
-    throw new Error('Telefone WhatsApp do responsavel nao informado.');
-  }
   const saudacao = params.nomeResponsavel?.trim()
     ? `Olá ${params.nomeResponsavel.trim()}!`
     : 'Olá!';
@@ -119,5 +115,5 @@ export function gerarLinkWhatsAppConvite(params: WhatsAppConviteParams): string 
     `${params.linkConvite}\n\n` +
     `O convite é pessoal, de uso único e válido por ${validade} horas.`;
 
-  return `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`;
+  return montarLinkWhatsApp(params.telefoneWhatsapp, mensagem);
 }

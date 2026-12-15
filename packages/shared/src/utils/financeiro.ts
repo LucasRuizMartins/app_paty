@@ -171,12 +171,41 @@ export function extrairExtensaoSegura(nomeArquivo?: string | null, fallback = 'j
   return ext.length > 0 && ext.length <= 10 ? ext : fallback;
 }
 
-function escaparCsv(valor: string | number | null | undefined): string {
-  const str = valor === null || valor === undefined ? '' : String(valor);
+/** Valor numerico ja formatado (ex: "-10,00"); nao recebe protecao contra formulas. */
+type CsvNumeroFormatado = { numeroFormatado: string };
+type CelulaCsv = string | number | null | undefined | CsvNumeroFormatado;
+
+/**
+ * Neutraliza CSV/formula injection: textos iniciados por = + - @ (ou TAB/CR) sao
+ * interpretados como formula pelo Excel; o prefixo ' forca a leitura como texto.
+ */
+function escaparCsv(celula: CelulaCsv): string {
+  let str: string;
+  if (celula === null || celula === undefined) {
+    str = '';
+  } else if (typeof celula === 'object') {
+    str = celula.numeroFormatado;
+  } else {
+    str = String(celula);
+    if (typeof celula === 'string' && /^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+  }
   if (/[";\n\r]/.test(str)) {
     return `"${str.replaceAll('"', '""')}"`;
   }
   return str;
+}
+
+/**
+ * Monta CSV com BOM UTF-8, separador ';' e quebras CRLF (compativel com Excel PT-BR).
+ */
+function montarCsv(
+  cabecalho: string[],
+  linhas: CelulaCsv[][]
+): string {
+  const corpo = linhas.map((linha) => linha.map(escaparCsv).join(';'));
+  return `﻿${[cabecalho.join(';'), ...corpo].join('\r\n')}`;
 }
 
 export interface LinhaRelatorioFinanceiro {
@@ -207,8 +236,9 @@ export function gerarCsvFechamentoFinanceiro(
     'Valor (R$)',
   ];
 
-  const corpo = linhas.map((l) =>
-    [
+  return montarCsv(
+    cabecalho,
+    linhas.map((l) => [
       competencia,
       formatarDataBR(l.data),
       l.tipo,
@@ -216,13 +246,9 @@ export function gerarCsvFechamentoFinanceiro(
       l.descricao,
       l.aluno ?? '',
       l.status,
-      arredondarMoeda(l.valor).toFixed(2).replace('.', ','),
-    ]
-      .map(escaparCsv)
-      .join(';')
+      { numeroFormatado: arredondarMoeda(l.valor).toFixed(2).replace('.', ',') },
+    ])
   );
-
-  return `\uFEFF${[cabecalho.join(';'), ...corpo].join('\r\n')}`;
 }
 
 export interface LinhaRelatorioMedidas {
@@ -253,8 +279,9 @@ export function gerarCsvMedidasPorTurma(linhas: LinhaRelatorioMedidas[]): string
     'Ultima Atualizacao',
   ];
 
-  const corpo = linhas.map(({ turma, aluno }) =>
-    [
+  return montarCsv(
+    cabecalho,
+    linhas.map(({ turma, aluno }) => [
       turma,
       aluno.nome_completo,
       aluno.medida_altura_cm ?? '',
@@ -264,10 +291,6 @@ export function gerarCsvMedidasPorTurma(linhas: LinhaRelatorioMedidas[]): string
       aluno.tamanho_collant ?? '',
       aluno.numeracao_sapatilha ?? '',
       aluno.medidas_atualizadas_em ? formatarDataBR(aluno.medidas_atualizadas_em) : 'Nunca atualizado',
-    ]
-      .map(escaparCsv)
-      .join(';')
+    ])
   );
-
-  return `\uFEFF${[cabecalho.join(';'), ...corpo].join('\r\n')}`;
 }

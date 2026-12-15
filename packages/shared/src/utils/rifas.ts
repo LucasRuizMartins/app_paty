@@ -33,6 +33,25 @@ export interface ResumoRifaTurma {
   percentualVendido: number;
 }
 
+function criarBilheteDisponivel(
+  rifaId: string,
+  numero: number,
+  aluno: AlunoParaRifa
+): BilheteRifaItem {
+  return {
+    id: `${rifaId}-${numero}`,
+    rifaId,
+    numero,
+    alunoId: aluno.id,
+    alunoNome: aluno.nome,
+    turmaNome: aluno.turma,
+    status: 'disponivel',
+    compradorNome: null,
+    compradorContato: null,
+    vendidoEm: null,
+  };
+}
+
 /**
  * Ordena os alunos alfabeticamente (PT-BR) e gera exatamente `numerosPorAluno`
  * bilhetes sequenciais para cada um, comecando em `numeroInicial` (padrao 1).
@@ -63,18 +82,7 @@ export function distribuirRifaOrdemAlfabetica(params: {
 
   for (const aluno of ordenados) {
     for (let i = 0; i < numerosPorAluno; i++) {
-      bilhetes.push({
-        id: `${rifaId}-${cursor}`,
-        rifaId,
-        numero: cursor,
-        alunoId: aluno.id,
-        alunoNome: aluno.nome,
-        turmaNome: aluno.turma,
-        status: 'disponivel',
-        compradorNome: null,
-        compradorContato: null,
-        vendidoEm: null,
-      });
+      bilhetes.push(criarBilheteDisponivel(rifaId, cursor, aluno));
       cursor += 1;
     }
   }
@@ -111,18 +119,7 @@ export function gerarNumerosExtrasAprovados(params: {
   const novosBilhetes: BilheteRifaItem[] = [];
 
   for (let numero = faixaInicio; numero <= faixaFim; numero++) {
-    novosBilhetes.push({
-      id: `${rifaId}-${numero}`,
-      rifaId,
-      numero,
-      alunoId: aluno.id,
-      alunoNome: aluno.nome,
-      turmaNome: aluno.turma,
-      status: 'disponivel',
-      compradorNome: null,
-      compradorContato: null,
-      vendidoEm: null,
-    });
+    novosBilhetes.push(criarBilheteDisponivel(rifaId, numero, aluno));
   }
 
   return {

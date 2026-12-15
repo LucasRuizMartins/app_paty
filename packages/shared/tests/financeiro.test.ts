@@ -306,3 +306,20 @@ test('rotuloTipoEvento e extrairExtensaoSegura: cobrem todos os tipos e nomes de
   assert.equal(extrairExtensaoSegura('foto.final.png'), 'png');
   assert.equal(extrairExtensaoSegura(null, 'pdf'), 'pdf');
 });
+
+test('CSV: neutraliza formula injection em textos e preserva valores negativos', () => {
+  const csv = gerarCsvFechamentoFinanceiro('05/2026', [
+    {
+      data: '2026-05-10',
+      tipo: 'Saida',
+      categoria: 'Outros',
+      descricao: '=HYPERLINK("http://x")',
+      aluno: '@cmd',
+      status: 'Pago',
+      valor: -10,
+    },
+  ]);
+  assert.ok(csv.includes(`"'=HYPERLINK(""http://x"")"`));
+  assert.ok(csv.includes(";'@cmd;"));
+  assert.ok(csv.endsWith(';-10,00'));
+});

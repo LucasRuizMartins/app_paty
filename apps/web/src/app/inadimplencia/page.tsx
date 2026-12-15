@@ -8,6 +8,7 @@ import {
   gerarLinkWhatsAppCobranca,
 } from '@ballet/shared';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
+import { cabecalhosAuth, obterAccessToken } from '@/lib/clientHelpers';
 
 interface ItemInadimplencia {
   id: string;
@@ -33,14 +34,13 @@ export default function InadimplenciaPage() {
 
     async function carregar() {
       const supabase = getSupabaseClient();
-      const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
+      const accessToken = await obterAccessToken();
 
       // Prioriza endpoint server-side que descriptografa telefone_whatsapp_enc apenas para admin
       if (accessToken) {
         try {
           const resp = await fetch('/api/admin/inadimplencia', {
-            headers: { Authorization: `Bearer ${accessToken}` },
+            headers: cabecalhosAuth(accessToken),
           });
           if (resp.ok) {
             const json = (await resp.json()) as {

@@ -1,10 +1,36 @@
 import { NextResponse } from 'next/server';
 import { chaveCriptografiaConfigurada, descriptografarTexto } from '@/lib/criptografia';
-import {
-  getSupabaseAdmin,
-  isSupabaseAdminConfigured,
-  verificarAdminPorBearer,
-} from '@/lib/supabaseAdmin';
+import { erroJson, exigirAdmin } from '@/lib/apiHelpers';
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+
+const SELECT_ALUNO_RESPONSAVEL =
+  'alunos(nome_completo, status, usuarios(nome_completo, telefone_whatsapp, telefone_whatsapp_enc))';
+
+type Origem = 'mensalidades' | 'cobrancas_extras';
+
+function montarItem(
+  origem: Origem,
+  linha: {
+    id: string;
+    alunos: unknown;
+    valor_cobrado: number | string;
+    data_vencimento: string;
+  },
+  descricao: string
+) {
+  const a = linha.alunos as AlunoJoin;
+  return {
+    id: linha.id,
+    origem,
+    alunoNome: a?.nome_completo ?? 'Aluno',
+    alunoStatus: a?.status ?? 'ativo',
+    responsavelNome: a?.usuarios?.nome_completo ?? 'Responsável',
+    telefoneWhatsapp: resolverTelefoneSeguro(a?.usuarios),
+    descricao,
+    valor: Number(linha.valor_cobrado),
+    vencimento: linha.data_vencimento,
+  };
+}
 
 type AlunoJoin = {
   nome_completo?: string;
@@ -35,14 +61,8 @@ function resolverTelefoneSeguro(
 }
 
 export async function GET(request: Request) {
-  if (!isSupabaseAdminConfigured()) {
-    return NextResponse.json({ erro: 'Servidor admin não configurado.' }, { status: 503 });
-  }
-
-  const auth = await verificarAdminPorBearer(request);
-  if (!auth.ok) {
-    return NextResponse.json({ erro: auth.erro }, { status: auth.status });
-  }
+  const guarda = await exigirAdmin(request, { mensagem: 'Servidor admin não configurado.' });
+  if ('resposta' in guarda) return guarda.resposta;
 
   const supabaseAdmin = getSupabaseAdmin();
   const [configRes, mensRes, extrasRes] = await Promise.all([
@@ -54,55 +74,31 @@ export async function GET(request: Request) {
     supabaseAdmin
       .from('mensalidades')
       .select(
-        'id, competencia, valor_cobrado, data_vencimento, alunos(nome_completo, status, usuarios(nome_completo, telefone_whatsapp, telefone_whatsapp_enc))'
+        `id, competencia, valor_cobrado, data_vencimento, ${SELECT_ALUNO_RESPONSAVEL}`
       )
       .eq('status', 'vencido')
       .order('data_vencimento', { ascending: true }),
     supabaseAdmin
       .from('cobrancas_extras')
       .select(
-        'id, descricao, valor_cobrado, data_vencimento, alunos(nome_completo, status, usuarios(nome_completo, telefone_whatsapp, telefone_whatsapp_enc))'
+        `id, descricao, valor_cobrado, data_vencimento, ${SELECT_ALUNO_RESPONSAVEL}`
       )
       .eq('status', 'vencido')
       .order('data_vencimento', { ascending: true }),
   ]);
 
   if (mensRes.error || extrasRes.error) {
-    return NextResponse.json(
-      { erro: mensRes.error?.message ?? extrasRes.error?.message ?? 'Falha ao carregar inadimplência.' },
-      { status: 500 }
+    return erroJson(
+      mensRes.error?.message ?? extrasRes.error?.message ?? 'Falha ao carregar inadimplência.',
+      500
     );
   }
 
   const itens = [
-    ...(mensRes.data ?? []).map((m) => {
-      const a = m.alunos as unknown as AlunoJoin;
-      return {
-        id: m.id,
-        origem: 'mensalidades' as const,
-        alunoNome: a?.nome_completo ?? 'Aluno',
-        alunoStatus: a?.status ?? 'ativo',
-        responsavelNome: a?.usuarios?.nome_completo ?? 'Responsável',
-        telefoneWhatsapp: resolverTelefoneSeguro(a?.usuarios),
-        descricao: `Mensalidade ${m.competencia}`,
-        valor: Number(m.valor_cobrado),
-        vencimento: m.data_vencimento,
-      };
-    }),
-    ...(extrasRes.data ?? []).map((c) => {
-      const a = c.alunos as unknown as AlunoJoin;
-      return {
-        id: c.id,
-        origem: 'cobrancas_extras' as const,
-        alunoNome: a?.nome_completo ?? 'Aluno',
-        alunoStatus: a?.status ?? 'ativo',
-        responsavelNome: a?.usuarios?.nome_completo ?? 'Responsável',
-        telefoneWhatsapp: resolverTelefoneSeguro(a?.usuarios),
-        descricao: c.descricao,
-        valor: Number(c.valor_cobrado),
-        vencimento: c.data_vencimento,
-      };
-    }),
+    ...(mensRes.data ?? []).map((m) =>
+      montarItem('mensalidades', m, `Mensalidade ${m.competencia}`)
+    ),
+    ...(extrasRes.data ?? []).map((c) => montarItem('cobrancas_extras', c, c.descricao)),
   ];
 
   return NextResponse.json({

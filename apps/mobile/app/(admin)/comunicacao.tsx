@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { formatarDataBR } from '@ballet/shared';
 import { PreviewRoleSwitch } from '@/components/PreviewRoleSwitch';
+import { gerarId } from '@/lib/ids';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { PREVIEW_AVISOS, type AvisoComCategoria } from '@/lib/previewData';
 import { CARD_SHADOW, COLORS } from '@/theme/colors';
@@ -68,7 +69,7 @@ export default function AdminComunicacaoScreen() {
 
     const destinoAtual = destinos.find((d) => d.id === destinoTurmaId);
     let novo: AvisoComCategoria = {
-      id: `av-${Date.now()}`,
+      id: gerarId('av'),
       categoria: 'Comunicado',
       titulo: titulo.trim(),
       conteudo: conteudo.trim(),

@@ -22,6 +22,8 @@ import {
   type CategoriaDespesa,
 } from '@ballet/shared';
 import { PreviewRoleSwitch } from '@/components/PreviewRoleSwitch';
+import { gerarId } from '@/lib/ids';
+import { SubTabBtn } from '@/components/SubTabBtn';
 import { useApp } from '@/contexts/AppContext';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
@@ -528,7 +530,7 @@ export default function AdminFinanceiroScreen() {
 
     const dataLocal = obterDataLocalIso();
     let nova: AdminDespesaItem = {
-      id: `desp-${Date.now()}`,
+      id: gerarId('desp'),
       categoria: despCategoria,
       descricao: despDescricao.trim(),
       valor: arredondarMoeda(valorNum),
@@ -1163,39 +1165,6 @@ export default function AdminFinanceiroScreen() {
   );
 }
 
-function SubTabBtn({
-  label,
-  ativo,
-  destaque,
-  onPress,
-}: {
-  label: string;
-  ativo: boolean;
-  destaque?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[
-        styles.subTabBtn,
-        ativo && styles.subTabBtnAtivo,
-        !ativo && destaque && styles.subTabBtnDestaque,
-      ]}
-    >
-      <Text
-        style={[
-          styles.subTabText,
-          ativo && styles.subTabTextAtivo,
-          !ativo && destaque && styles.subTabTextDestaque,
-        ]}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
-}
-
 function SegmentoLinha({
   icon,
   label,
@@ -1229,19 +1198,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   subTabsContent: { paddingHorizontal: 16, gap: 8 },
-  subTabBtn: {
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    backgroundColor: COLORS.background,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  subTabBtnAtivo: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  subTabBtnDestaque: { backgroundColor: COLORS.accentWarmBg, borderColor: COLORS.accentWarmBorder },
-  subTabText: { fontSize: 12.5, fontWeight: '600', color: COLORS.textSecondary },
-  subTabTextAtivo: { color: '#FFFFFF', fontWeight: '700' },
-  subTabTextDestaque: { color: COLORS.accentWarmText, fontWeight: '700' },
   content: { padding: 18, paddingBottom: 28, gap: 14 },
   feedbackBox: {
     flexDirection: 'row',
