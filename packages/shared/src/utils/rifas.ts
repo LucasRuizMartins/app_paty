@@ -130,6 +130,21 @@ export function gerarNumerosExtrasAprovados(params: {
   };
 }
 
+/** Monta o resumo de uma turma a partir dos totais (usado tambem com dados agregados no servidor). */
+export function montarResumoRifaTurma(
+  turmaNome: string,
+  totalNumeros: number,
+  vendidos: number
+): ResumoRifaTurma {
+  return {
+    turmaNome,
+    totalNumeros,
+    vendidos,
+    faltam: totalNumeros - vendidos,
+    percentualVendido: totalNumeros > 0 ? Math.round((vendidos / totalNumeros) * 100) : 0,
+  };
+}
+
 export function resumirRifaPorTurma(bilhetes: BilheteRifaItem[]): ResumoRifaTurma[] {
   const mapa = new Map<string, { total: number; vendidos: number }>();
 
@@ -141,12 +156,6 @@ export function resumirRifaPorTurma(bilhetes: BilheteRifaItem[]): ResumoRifaTurm
   }
 
   return Array.from(mapa.entries())
-    .map(([turmaNome, stats]) => ({
-      turmaNome,
-      totalNumeros: stats.total,
-      vendidos: stats.vendidos,
-      faltam: stats.total - stats.vendidos,
-      percentualVendido: stats.total > 0 ? Math.round((stats.vendidos / stats.total) * 100) : 0,
-    }))
+    .map(([turmaNome, stats]) => montarResumoRifaTurma(turmaNome, stats.total, stats.vendidos))
     .sort((a, b) => a.turmaNome.localeCompare(b.turmaNome, 'pt-BR'));
 }

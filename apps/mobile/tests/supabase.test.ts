@@ -157,3 +157,18 @@ test('mobile/convites e login: gera link WhatsApp de convite, suporta deep link 
   assert.ok(deepLinkSrc.includes('validarUsername'));
   assert.ok(deepLinkSrc.includes('validarSenhaForte'));
 });
+
+test('regressao (mobile/rifas): modo conectado le e grava rifas, bilhetes, solicitacoes e acertos no banco', () => {
+  const src = fs.readFileSync(path.join(mobileRoot, 'src/contexts/useRifasState.ts'), 'utf8');
+  for (const tabela of ['rifas', 'bilhetes_rifa', 'solicitacoes_numeros_rifa', 'acertos_rifa']) {
+    assert.ok(src.includes(`from('${tabela}')`), `deve consultar ${tabela}`);
+  }
+  assert.ok(src.includes("rpc('fn_aprovar_solicitacao_rifa'"));
+  assert.ok(src.includes("rpc('fn_resumo_rifa_por_turma'"));
+  // o estado inicial do modo conectado nao pode herdar dados de demonstracao
+  assert.match(src, /isSupabaseConfigured \? RIFA_VAZIA : RIFA_INICIAL\.campanha/);
+  // consultas de bilhetes paginam (limite de ~1000 linhas por resposta)
+  assert.ok(src.includes('.range(de, ate)'));
+  const ctx = fs.readFileSync(path.join(mobileRoot, 'src/contexts/AppContext.tsx'), 'utf8');
+  assert.ok(ctx.includes('carregarRifa()'));
+});

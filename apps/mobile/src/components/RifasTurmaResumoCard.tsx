@@ -1,17 +1,17 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { resumirRifaPorTurma, type BilheteRifaItem } from '@ballet/shared';
+import type { ResumoRifaTurma } from '@ballet/shared';
 import { CARD_SHADOW, COLORS } from '@/theme/colors';
 
 export function RifasTurmaResumoCard({
-  bilhetes,
+  resumo,
   turmaDestaque,
 }: {
-  bilhetes: BilheteRifaItem[];
+  resumo: ResumoRifaTurma[];
   turmaDestaque?: string | null;
 }) {
-  const resumoTurmas = resumirRifaPorTurma(bilhetes);
+  const resumoTurmas = resumo;
 
   return (
     <View style={styles.card}>

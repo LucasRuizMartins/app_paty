@@ -26,7 +26,9 @@ export function RifasAlunaContent() {
     alunoSelecionado,
     configEscola,
     rifaAtiva,
+    temRifaAtiva,
     bilhetesRifa,
+    resumoRifaPorTurma,
     solicitacoesRifa,
     acertosRifa,
     registrarVendaBilhete,
@@ -48,6 +50,14 @@ export function RifasAlunaContent() {
     return (
       <View style={styles.emptyWrap}>
         <Text style={styles.emptyText}>Nenhuma aluna selecionada.</Text>
+      </View>
+    );
+  }
+
+  if (!temRifaAtiva) {
+    return (
+      <View style={styles.emptyWrap}>
+        <Text style={styles.emptyText}>Nenhuma rifa ativa no momento.</Text>
       </View>
     );
   }
@@ -118,32 +128,40 @@ export function RifasAlunaContent() {
     setCompradorContato(b.compradorContato ?? '');
   }
 
-  function salvarVenda() {
+  async function salvarVenda() {
     if (!bilheteModal) return;
     if (!compradorNome.trim() || !compradorContato.trim()) {
       setFeedback('Informe o nome e o telefone de contato de quem comprou o número.');
       return;
     }
-    registrarVendaBilhete(bilheteModal.id, compradorNome, compradorContato);
+    const res = await registrarVendaBilhete(bilheteModal.id, compradorNome, compradorContato);
+    if (!res.ok) {
+      setFeedback(res.erro);
+      return;
+    }
     setFeedback(`Número #${String(bilheteModal.numero).padStart(3, '0')} marcado como vendido para ${compradorNome.trim()}!`);
     setBilheteModal(null);
   }
 
-  function desmarcarVenda() {
+  async function desmarcarVenda() {
     if (!bilheteModal) return;
-    cancelarVendaBilhete(bilheteModal.id);
+    const res = await cancelarVendaBilhete(bilheteModal.id);
+    if (!res.ok) {
+      setFeedback(res.erro);
+      return;
+    }
     setFeedback(`Número #${String(bilheteModal.numero).padStart(3, '0')} voltou para disponível.`);
     setBilheteModal(null);
   }
 
-  function enviarSolicitacaoExtra() {
+  async function enviarSolicitacaoExtra() {
     if (!alunoSelecionado) return;
     const qtd = Number(qtdExtra);
     if (!Number.isInteger(qtd) || qtd <= 0) {
       setFeedback('Informe uma quantidade válida de números extras.');
       return;
     }
-    const res = solicitarMaisNumerosRifa(
+    const res = await solicitarMaisNumerosRifa(
       {
         id: alunoSelecionado.id,
         nome: alunoSelecionado.nome_completo,
@@ -423,7 +441,7 @@ export function RifasAlunaContent() {
           </>
         ) : (
           <RifasTurmaResumoCard
-            bilhetes={bilhetesRifa}
+            resumo={resumoRifaPorTurma}
             turmaDestaque={alunoSelecionado.turma_principal}
           />
         )}

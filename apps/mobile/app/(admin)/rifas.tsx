@@ -20,14 +20,19 @@ type SubAbaAdminRifa = 'resumo' | 'solicitacoes' | 'alfabetica' | 'nova';
 export default function AdminRifasScreen() {
   const {
     rifaAtiva,
+    temRifaAtiva,
     bilhetesRifa,
+    resumoRifaPorTurma,
     solicitacoesRifa,
     solicitacoesRifaPendentesCount,
     criarNovaRifa,
     responderSolicitacaoRifa,
   } = useApp();
 
-  const [subAba, setSubAba] = useState<SubAbaAdminRifa>('resumo');
+  const [subAbaEscolhida, setSubAba] = useState<SubAbaAdminRifa>('resumo');
+  // Sem campanha cadastrada, so faz sentido a tela de criacao.
+  const subAba: SubAbaAdminRifa = temRifaAtiva ? subAbaEscolhida : 'nova';
+  const [criando, setCriando] = useState(false);
   const [nome, setNome] = useState('');
   const [premio, setPremio] = useState('');
   const [valorBilhete, setValorBilhete] = useState('10');
@@ -93,7 +98,8 @@ export default function AdminRifasScreen() {
       .sort((a, b) => a.alunoNome.localeCompare(b.alunoNome, 'pt-BR'));
   }, [bilhetesRifa]);
 
-  function handleCriarRifa() {
+  async function handleCriarRifa() {
+    if (criando) return;
     const val = Number(valorBilhete.replace(',', '.'));
     const qtd = Number(numerosPorAluno);
     if (!nome.trim() || !premio.trim() || !Number.isFinite(val) || val <= 0 || !Number.isInteger(qtd) || qtd <= 0) {
@@ -101,13 +107,19 @@ export default function AdminRifasScreen() {
       return;
     }
 
-    criarNovaRifa({
+    setCriando(true);
+    const res = await criarNovaRifa({
       nome: nome.trim(),
       premio: premio.trim(),
       valorBilhete: val,
       dataSorteio,
       numerosPorAluno: qtd,
     });
+    setCriando(false);
+    if (!res.ok) {
+      setFeedback(res.erro);
+      return;
+    }
     setNome('');
     setPremio('');
     setFeedback(
@@ -150,6 +162,7 @@ export default function AdminRifasScreen() {
         )}
 
         {/* Header resumo da rifa ativa */}
+        {temRifaAtiva && (
         <View style={[styles.card, styles.heroCard]}>
           <View style={styles.rowBetween}>
             <Text style={styles.heroOverline}>
@@ -187,8 +200,9 @@ export default function AdminRifasScreen() {
             </View>
           </View>
         </View>
+        )}
 
-        {subAba === 'resumo' && <RifasTurmaResumoCard bilhetes={bilhetesRifa} />}
+        {subAba === 'resumo' && <RifasTurmaResumoCard resumo={resumoRifaPorTurma} />}
 
         {subAba === 'solicitacoes' && (
           <View style={styles.secWrap}>
@@ -247,7 +261,7 @@ export default function AdminRifasScreen() {
                     <View style={styles.actionsRow}>
                       <TouchableOpacity
                         style={styles.btnAprovar}
-                        onPress={() => setFeedback(responderSolicitacaoRifa(s.id, true))}
+                        onPress={async () => setFeedback(await responderSolicitacaoRifa(s.id, true))}
                       >
                         <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
                         <Text style={styles.btnTextWhite}>
@@ -256,7 +270,7 @@ export default function AdminRifasScreen() {
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.btnRecusar}
-                        onPress={() => setFeedback(responderSolicitacaoRifa(s.id, false))}
+                        onPress={async () => setFeedback(await responderSolicitacaoRifa(s.id, false))}
                       >
                         <Text style={styles.btnRecusarText}>Recusar</Text>
                       </TouchableOpacity>
@@ -345,9 +359,15 @@ export default function AdminRifasScreen() {
             <Text style={styles.label}>Data do Sorteio (AAAA-MM-DD)</Text>
             <TextInput style={styles.input} value={dataSorteio} onChangeText={setDataSorteio} />
 
-            <TouchableOpacity style={styles.btnPrimario} onPress={handleCriarRifa}>
+            <TouchableOpacity
+              style={[styles.btnPrimario, criando && { opacity: 0.6 }]}
+              onPress={handleCriarRifa}
+              disabled={criando}
+            >
               <Ionicons name="ticket-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.btnTextWhite}>Gerar e Distribuir em Ordem Alfabética</Text>
+              <Text style={styles.btnTextWhite}>
+                {criando ? 'Gerando números...' : 'Gerar e Distribuir em Ordem Alfabética'}
+              </Text>
             </TouchableOpacity>
           </View>
         )}

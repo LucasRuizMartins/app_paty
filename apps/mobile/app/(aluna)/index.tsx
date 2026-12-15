@@ -36,6 +36,7 @@ export default function AlunaInicioScreen() {
   const {
     alunoSelecionado,
     rifaAtiva,
+    temRifaAtiva,
     bilhetesRifa,
     avisosLidosIds,
     marcarAvisoComoLido,
@@ -125,6 +126,7 @@ export default function AlunaInicioScreen() {
         </View>
 
         {/* 2. Card de Rifa Ativa da Aluna */}
+        {temRifaAtiva && (
         <View style={[styles.card, styles.rifaCard]}>
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionTitleGroup}>
@@ -149,6 +151,7 @@ export default function AlunaInicioScreen() {
             </Text>
           </TouchableOpacity>
         </View>
+        )}
 
         {/* 3. Acesso Rapido (sem pagamento) */}
         <View style={styles.quickGrid}>

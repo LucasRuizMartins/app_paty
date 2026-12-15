@@ -4,6 +4,7 @@ import {
   resolverPerfilEfetivo,
   type AlunoParaRifa,
   type BilheteRifaItem,
+  type ResumoRifaTurma,
   type ConfiguracoesEscola,
   type Usuario,
 } from '@ballet/shared';
@@ -69,7 +70,10 @@ interface AppContextValue extends AcoesTurmasAdmin {
   marcarAvisoComoLido: (avisoId: string) => void;
   alternarPerfilPreview: (perfil: PerfilPreview) => void;
   rifaAtiva: CampanhaRifaEstado;
+  /** false quando ainda nao ha campanha cadastrada (modo conectado). */
+  temRifaAtiva: boolean;
   bilhetesRifa: BilheteRifaItem[];
+  resumoRifaPorTurma: ResumoRifaTurma[];
   solicitacoesRifa: SolicitacaoExtraRifa[];
   solicitacoesRifaPendentesCount: number;
   criarNovaRifa: (params: {
@@ -78,18 +82,18 @@ interface AppContextValue extends AcoesTurmasAdmin {
     valorBilhete: number;
     dataSorteio: string;
     numerosPorAluno: number;
-  }) => void;
+  }) => Promise<{ ok: true } | { ok: false; erro: string }>;
   registrarVendaBilhete: (
     bilheteId: string,
     compradorNome: string,
     compradorContato: string
-  ) => void;
-  cancelarVendaBilhete: (bilheteId: string) => void;
+  ) => Promise<{ ok: true } | { ok: false; erro: string }>;
+  cancelarVendaBilhete: (bilheteId: string) => Promise<{ ok: true } | { ok: false; erro: string }>;
   solicitarMaisNumerosRifa: (
     aluno: AlunoParaRifa,
     quantidade: number
-  ) => { ok: boolean; mensagem: string };
-  responderSolicitacaoRifa: (solicitacaoId: string, aprovar: boolean) => string;
+  ) => Promise<{ ok: boolean; mensagem: string }>;
+  responderSolicitacaoRifa: (solicitacaoId: string, aprovar: boolean) => Promise<string>;
   acertosRifa: AcertoRifaEstado[];
   enviarAcertoRifa: (params: {
     alunoId: string;
@@ -160,10 +164,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const {
     rifaAtiva,
+    temRifaAtiva,
     bilhetesRifa,
+    resumoRifaPorTurma,
     solicitacoesRifa,
     solicitacoesRifaPendentesCount,
     acertosRifa,
+    carregarRifa,
+    limparRifa,
     criarNovaRifa,
     registrarVendaBilhete,
     cancelarVendaBilhete,
@@ -218,6 +226,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const authUser = sessionData.session?.user;
 
     if (!authUser) {
+      limparRifa();
       setUsuario(null);
       setAlunos([]);
       setAlunoSelecionadoId(null);
@@ -244,6 +253,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const userData = (userRes.data as Usuario | null) ?? null;
 
     if (!userData || userData.ativo === false) {
+      limparRifa();
       await supabase.auth.signOut();
       setUsuario(null);
       setAlunos([]);
@@ -272,6 +282,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAlunos(alunosList);
     setConfigEscola((configRes.data as ConfiguracoesEscola | null) ?? null);
     setTotalAvisosIds((avisosRes.data ?? []).map((a) => a.id));
+
+    // Rifa: campanha mais recente e o que este usuario pode ver dela (RLS).
+    carregarRifa().then((r) => {
+      if (!r.ok) console.warn('Falha ao carregar a rifa:', r.erro);
+    });
 
     if (perfilEfetivo === 'admin') {
       carregarTurmasAdmin();
@@ -464,7 +479,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         marcarAvisoComoLido,
         alternarPerfilPreview,
         rifaAtiva,
+        temRifaAtiva,
         bilhetesRifa,
+        resumoRifaPorTurma,
         solicitacoesRifa,
         solicitacoesRifaPendentesCount,
         criarNovaRifa,
