@@ -17,6 +17,8 @@ import {
   normalizarTelefoneBrasil,
   type PerfilUsuario,
 } from '@ballet/shared';
+import { AlunasChecklist, useAlunasParaSelecao } from '@/components/AlunasChecklist';
+import { VincularAlunaResponsavelCard } from '@/components/VincularAlunaResponsavelCard';
 import { PreviewRoleSwitch } from '@/components/PreviewRoleSwitch';
 import { gerarId } from '@/lib/ids';
 import { useApp } from '@/contexts/AppContext';
@@ -35,6 +37,8 @@ export default function AdminConvitesScreen() {
   const [telefoneWhatsapp, setTelefoneWhatsapp] = useState('');
   const [nomeResponsavel, setNomeResponsavel] = useState('');
   const [perfilDestino, setPerfilDestino] = useState<PerfilUsuario>('aluno_responsavel');
+  const alunasDisponiveis = useAlunasParaSelecao();
+  const [alunasSelecionadas, setAlunasSelecionadas] = useState<string[]>([]);
   const [gerando, setGerando] = useState(false);
   const [conviteAtual, setConviteAtual] = useState<ConviteGerado | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -69,6 +73,7 @@ export default function AdminConvitesScreen() {
       });
       setTelefoneWhatsapp('');
       setNomeResponsavel('');
+      setAlunasSelecionadas([]);
       setFeedback(
         'Link de convite gerado em modo de pré-visualização. Configure EXPO_PUBLIC_WEB_APP_URL para gravar criptografado no banco.'
       );
@@ -95,6 +100,7 @@ export default function AdminConvitesScreen() {
           nomeResponsavel,
           perfilDestino,
           expiracaoHoras: 72,
+          alunoIds: alunasSelecionadas,
         }),
       });
       const json = await resp.json();
@@ -111,6 +117,7 @@ export default function AdminConvitesScreen() {
       });
       setTelefoneWhatsapp('');
       setNomeResponsavel('');
+      setAlunasSelecionadas([]);
       setFeedback('Convite criptografado (AES-256-GCM) criado! Envie pelo WhatsApp.');
     } catch {
       setFeedback('Erro de conexão ao gerar convite no servidor.');
@@ -167,6 +174,16 @@ export default function AdminConvitesScreen() {
             onChangeText={setNomeResponsavel}
           />
 
+          <Text style={styles.label}>
+            Alunas vinculadas ({alunasSelecionadas.length}) — responsável com várias alunas usa um
+            único link: marque todas
+          </Text>
+          <AlunasChecklist
+            alunas={alunasDisponiveis}
+            selecionadas={alunasSelecionadas}
+            onChange={setAlunasSelecionadas}
+          />
+
           <Text style={styles.label}>Perfil de Acesso</Text>
           <View style={styles.perfilRow}>
             {(
@@ -221,6 +238,8 @@ export default function AdminConvitesScreen() {
             </View>
           </View>
         )}
+
+        <VincularAlunaResponsavelCard alunas={alunasDisponiveis} onFeedback={setFeedback} />
       </ScrollView>
     </View>
   );
