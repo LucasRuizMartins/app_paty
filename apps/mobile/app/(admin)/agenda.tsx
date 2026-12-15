@@ -33,7 +33,6 @@ import {
 } from '@/lib/previewData';
 import { CARD_SHADOW, COLORS } from '@/theme/colors';
 
-const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 function AvatarFotoAluna({
   nome,
@@ -104,7 +103,7 @@ export default function AdminAgendaScreen() {
   const {
     configEscola,
     turmasAdmin,
-    setTurmasAdmin,
+    carregarTurmasAdmin,
     alunasSemTurma,
     criarTurmaAdmin,
     atualizarTurmaAdmin,
@@ -146,113 +145,14 @@ export default function AdminAgendaScreen() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-
-    async function carregarReal() {
-      const [turmasRes, gradeRes, matRes, mensRes, evRes] = await Promise.all([
-        supabase
-          .from('turmas')
-          .select('id, nome, valor_mensalidade_padrao')
-          .eq('ativa', true)
-          .order('nome'),
-        supabase.from('grade_horaria').select('turma_id, dia_semana, hora_inicio, hora_fim, sala'),
-        supabase
-          .from('matriculas_turma')
-          .select(
-            'turma_id, alunos(id, nome_completo, foto_url, status, tipo_plano, tipo_desconto, valor_desconto, valor_mensalidade_base, usuarios(nome_completo, telefone_whatsapp))'
-          )
-          .eq('ativa', true),
-        supabase
-          .from('mensalidades')
-          .select('aluno_id, status, valor_cobrado, data_vencimento')
-          .eq('competencia', competenciaAtual),
-        supabase.from('eventos_calendario').select('*').order('data_inicio', { ascending: true }),
-      ]);
-
-      setEventos((evRes.data as EventoCalendario[] | null) ?? []);
-      const mensPorAluno = new Map((mensRes.data ?? []).map((m) => [m.aluno_id, m]));
-
-      type AlunoJoin = {
-        id: string;
-        nome_completo: string;
-        foto_url?: string | null;
-        status: 'ativo' | 'inativo';
-        tipo_plano: TipoPlanoAluno;
-        tipo_desconto: TipoDesconto | null;
-        valor_desconto: number | null;
-        valor_mensalidade_base: number;
-        usuarios?: { nome_completo?: string; telefone_whatsapp?: string | null } | null;
-      } | null;
-
-      const listaTurmas: AdminTurmaResumo[] = (turmasRes.data ?? []).map((t) => {
-        const grades = (gradeRes.data ?? []).filter((g) => g.turma_id === t.id);
-        const horario =
-          grades.length > 0
-            ? grades
-                .map((g) => `${DIAS_CURTOS[g.dia_semana]} ${g.hora_inicio.slice(0, 5)}`)
-                .join(' • ')
-            : 'Horário a definir';
-        const sala = grades[0]?.sala ?? 'Sala Principal';
-        const valorTurma = Number(t.valor_mensalidade_padrao ?? 0);
-
-        const alunasTurma: AdminTurmaAlunaStatus[] = (matRes.data ?? [])
-          .filter((m) => m.turma_id === t.id)
-          .map((m) => m.alunos as unknown as AlunoJoin)
-          .filter((a): a is NonNullable<AlunoJoin> => Boolean(a && a.status === 'ativo'))
-          .map((a) => {
-            const mens = mensPorAluno.get(a.id);
-            const statusMesAtual: AdminTurmaAlunaStatus['statusMesAtual'] =
-              a.tipo_plano === 'bolsista_100'
-                ? 'isento'
-                : ((mens?.status as AdminTurmaAlunaStatus['statusMesAtual']) ?? 'pendente');
-
-            const descontoLabel =
-              a.tipo_plano === 'bolsista_100'
-                ? 'Bolsa 100%'
-                : a.tipo_plano === 'bolsista_parcial'
-                  ? a.tipo_desconto === 'percentual'
-                    ? `Bolsa ${a.valor_desconto ?? 0}%`
-                    : `Desc. R$ ${a.valor_desconto ?? 0}`
-                  : undefined;
-
-            return {
-              id: a.id,
-              nome: a.nome_completo,
-              fotoUrl: a.foto_url ?? null,
-              corAvatar: COLORS.primary,
-              tipoPlano: a.tipo_plano,
-              tipoDesconto: a.tipo_desconto,
-              valorDesconto: a.valor_desconto,
-              descontoLabel,
-              statusMesAtual,
-              valorMesAtual: mens
-                ? Number(mens.valor_cobrado)
-                : calcularValorMensalidade({
-                    tipoPlano: a.tipo_plano,
-                    valorBase: Number(a.valor_mensalidade_base) || valorTurma,
-                    tipoDesconto: a.tipo_desconto,
-                    valorDesconto: a.valor_desconto,
-                  }),
-              vencimentoMesAtual: mens?.data_vencimento,
-              responsavelNome: a.usuarios?.nome_completo ?? 'Responsável',
-              telefoneWhatsapp: a.usuarios?.telefone_whatsapp ?? null,
-            };
-          });
-
-        return {
-          id: t.id,
-          nome: t.nome,
-          horario,
-          sala,
-          valorMensalidade: valorTurma,
-          alunas: alunasTurma,
-        };
-      });
-
-      setTurmasAdmin(listaTurmas);
-    }
-
-    carregarReal();
-  }, [competenciaAtual, setTurmasAdmin]);
+    // Turmas e alunas vem do contexto; aqui apenas atualiza e carrega os eventos do calendario.
+    carregarTurmasAdmin();
+    supabase
+      .from('eventos_calendario')
+      .select('*')
+      .order('data_inicio', { ascending: true })
+      .then(({ data }) => setEventos((data as EventoCalendario[] | null) ?? []));
+  }, [carregarTurmasAdmin]);
 
   function abrirModalNovaTurma() {
     setEditandoTurmaId(null);
@@ -279,29 +179,25 @@ export default function AdminAgendaScreen() {
       return;
     }
 
+    const dados = {
+      nome: turmaNomeInput,
+      horario: turmaHorarioInput,
+      sala: turmaSalaInput,
+      valorMensalidade: valorNum,
+    };
+    const resultado = editandoTurmaId
+      ? await atualizarTurmaAdmin(editandoTurmaId, dados)
+      : await criarTurmaAdmin(dados);
+    if (!resultado.ok) {
+      setFeedback(resultado.erro);
+      return;
+    }
+
     if (editandoTurmaId) {
-      if (isSupabaseConfigured) {
-        await supabase
-          .from('turmas')
-          .update({ nome: turmaNomeInput.trim(), valor_mensalidade_padrao: valorNum })
-          .eq('id', editandoTurmaId);
-      }
-      atualizarTurmaAdmin(editandoTurmaId, {
-        nome: turmaNomeInput,
-        horario: turmaHorarioInput,
-        sala: turmaSalaInput,
-        valorMensalidade: valorNum,
-      });
       setFeedback(
         `Turma "${turmaNomeInput.trim()}" atualizada! Horário: ${turmaHorarioInput.trim()} • Mensalidade: ${formatarMoedaBRL(valorNum)}.`
       );
     } else {
-      criarTurmaAdmin({
-        nome: turmaNomeInput,
-        horario: turmaHorarioInput,
-        sala: turmaSalaInput,
-        valorMensalidade: valorNum,
-      });
       setFeedback(
         `Nova turma "${turmaNomeInput.trim()}" criada com mensalidade de ${formatarMoedaBRL(valorNum)}!`
       );
@@ -372,7 +268,7 @@ export default function AdminAgendaScreen() {
         : null,
   });
 
-  function salvarVinculoAluna() {
+  async function salvarVinculoAluna() {
     if (!alunaSelecionadaDropbox || !turmaSelecionadaForm) {
       setFeedback('Selecione uma aluna já cadastrada na lista.');
       return;
@@ -383,7 +279,7 @@ export default function AdminAgendaScreen() {
         ? Math.max(0, Number(alunaValorDesc.replace(',', '.')) || 0)
         : null;
 
-    const res = vincularAlunaExistenteATurma({
+    const res = await vincularAlunaExistenteATurma({
       alunoId: alunaSelecionadaDropbox.aluna.id,
       turmaDestinoId: turmaSelecionadaForm.id,
       transferirDaTurmaAtual:
@@ -393,7 +289,11 @@ export default function AdminAgendaScreen() {
       valorDesconto: descNum,
     });
 
-    if (res) {
+    if (!res.ok) {
+      setFeedback(res.erro);
+      return;
+    }
+    {
       setFeedback(
         `${res.alunoNome} adicionada em "${res.turmaNome}" — valor mensal: ${
           alunaPlano === 'bolsista_100' ? 'Isenta (Bolsa 100%)' : formatarMoedaBRL(res.valorFinal)

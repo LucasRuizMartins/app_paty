@@ -1,19 +1,15 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  calcularValorMensalidade,
-  formatarMoedaBRL,
-  obterDataLocalIso,
   resolverPerfilEfetivo,
   type AlunoParaRifa,
   type BilheteRifaItem,
   type ConfiguracoesEscola,
-  type TipoDesconto,
-  type TipoPlanoAluno,
   type Usuario,
 } from '@ballet/shared';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { gerarId } from '@/lib/ids';
+import { useTurmasAdminState } from '@/contexts/useTurmasAdminState';
 import {
   useRifasState,
   type AcertoRifaEstado,
@@ -25,14 +21,12 @@ import {
   PREVIEW_ADMIN_CONCILIACAO,
   PREVIEW_ALBUNS,
   PREVIEW_ALUNOS,
-  PREVIEW_ALUNAS_SEM_TURMA,
   PREVIEW_ALUNA_USER,
   PREVIEW_AVISOS,
   PREVIEW_CHAT_SALAS,
   PREVIEW_CONFIG,
   PREVIEW_EXTRAS,
   PREVIEW_MENSALIDADES,
-  PREVIEW_TURMAS_RESUMO,
   PREVIEW_USUARIO,
   type AdminTurmaAlunaStatus,
   type AdminTurmaResumo,
@@ -47,7 +41,17 @@ export type { AcertoRifaEstado, CampanhaRifaEstado, SolicitacaoExtraRifa };
 export type PerfilPreview = 'admin' | 'aluno_responsavel' | 'aluna';
 
 
-interface AppContextValue {
+type AcoesTurmasAdmin = Pick<
+  ReturnType<typeof useTurmasAdminState>,
+  | 'carregarTurmasAdmin'
+  | 'criarTurmaAdmin'
+  | 'atualizarTurmaAdmin'
+  | 'cadastrarAlunaEmTurma'
+  | 'vincularAlunaExistenteATurma'
+  | 'atualizarCadastroAluna'
+>;
+
+interface AppContextValue extends AcoesTurmasAdmin {
   loading: boolean;
   usuario: Usuario | null;
   alunos: AlunoComMeta[];
@@ -116,60 +120,7 @@ interface AppContextValue {
   atualizarFotoAluna: (alunoId: string, fotoUri: string) => void;
   // Gestao viva de turmas, horarios, valores e alunas (Admin)
   turmasAdmin: AdminTurmaResumo[];
-  setTurmasAdmin: React.Dispatch<React.SetStateAction<AdminTurmaResumo[]>>;
   alunasSemTurma: AdminTurmaAlunaStatus[];
-  criarTurmaAdmin: (params: {
-    nome: string;
-    horario: string;
-    sala: string;
-    valorMensalidade: number;
-  }) => void;
-  atualizarTurmaAdmin: (
-    turmaId: string,
-    params: { nome: string; horario: string; sala: string; valorMensalidade: number }
-  ) => void;
-  cadastrarAlunaEmTurma: (params: {
-    nome: string;
-    turmaId: string | null;
-    responsavelNome: string;
-    telefoneWhatsapp: string;
-    tipoPlano: TipoPlanoAluno;
-    tipoDesconto: TipoDesconto | null;
-    valorDesconto: number | null;
-  }) => { valorFinal: number; turmaNome: string };
-  vincularAlunaExistenteATurma: (params: {
-    alunoId: string;
-    turmaDestinoId: string;
-    transferirDaTurmaAtual: boolean;
-    tipoPlano: TipoPlanoAluno;
-    tipoDesconto: TipoDesconto | null;
-    valorDesconto: number | null;
-  }) => { alunoNome: string; turmaNome: string; valorFinal: number } | null;
-  atualizarPlanoETurmaAluna: (params: {
-    alunoId: string;
-    novaTurmaId: string;
-    tipoPlano: TipoPlanoAluno;
-    tipoDesconto: TipoDesconto | null;
-    valorDesconto: number | null;
-  }) => { valorFinal: number; turmaNome: string } | null;
-  atualizarCadastroAluna: (params: {
-    alunoId: string;
-    nome: string;
-    responsavelNome: string;
-    telefoneWhatsapp: string;
-    statusAluno: 'ativo' | 'inativo';
-    autorizacaoImagem: boolean;
-    novaTurmaId: string;
-    tipoPlano: TipoPlanoAluno;
-    tipoDesconto: TipoDesconto | null;
-    valorDesconto: number | null;
-    medidaAlturaCm: number | null;
-    medidaBustoCm: number | null;
-    medidaCinturaCm: number | null;
-    medidaQuadrilCm: number | null;
-    tamanhoCollant: string | null;
-    numeracaoSapatilha: string | null;
-  }) => { valorFinal: number; turmaNome: string } | null;
   recarregarContexto: () => Promise<void>;
   sair: () => Promise<void>;
 }
@@ -179,10 +130,17 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [perfilPreview, setPerfilPreview] = useState<PerfilPreview>('admin');
-  const [turmasAdmin, setTurmasAdmin] = useState<AdminTurmaResumo[]>(PREVIEW_TURMAS_RESUMO);
-  const [alunasSemTurma, setAlunasSemTurma] = useState<AdminTurmaAlunaStatus[]>(
-    PREVIEW_ALUNAS_SEM_TURMA
-  );
+  const {
+    turmasAdmin,
+    alunasSemTurma,
+    carregarTurmasAdmin,
+    criarTurmaAdmin,
+    atualizarTurmaAdmin,
+    cadastrarAlunaEmTurma,
+    vincularAlunaExistenteATurma,
+    atualizarCadastroAluna,
+    atualizarFotoLocal,
+  } = useTurmasAdminState();
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [alunos, setAlunos] = useState<AlunoComMeta[]>([]);
   const [alunoSelecionadoId, setAlunoSelecionadoId] = useState<string | null>(null);
@@ -316,6 +274,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTotalAvisosIds((avisosRes.data ?? []).map((a) => a.id));
 
     if (perfilEfetivo === 'admin') {
+      carregarTurmasAdmin();
       const [mensAnalise, extrasAnalise] = await Promise.all([
         supabase.from('mensalidades').select('id').eq('status', 'em_analise'),
         supabase.from('cobrancas_extras').select('id').eq('status', 'em_analise'),
@@ -414,391 +373,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }
 
-  function montarDescontoLabel(
-    tipoPlano: TipoPlanoAluno,
-    tipoDesconto: TipoDesconto | null,
-    valorDesconto: number | null
-  ): string | undefined {
-    if (tipoPlano === 'bolsista_100') return 'Bolsa 100%';
-    if (tipoPlano === 'bolsista_parcial' && valorDesconto && valorDesconto > 0) {
-      return tipoDesconto === 'percentual'
-        ? `Bolsa ${valorDesconto}%`
-        : `Desc. ${formatarMoedaBRL(valorDesconto)}`;
-    }
-    return undefined;
-  }
-
-  function criarTurmaAdmin(params: {
-    nome: string;
-    horario: string;
-    sala: string;
-    valorMensalidade: number;
-  }) {
-    const nova: AdminTurmaResumo = {
-      id: gerarId('turma'),
-      nome: params.nome.trim(),
-      horario: params.horario.trim(),
-      sala: params.sala.trim() || 'Sala Principal',
-      valorMensalidade: Math.max(0, Number(params.valorMensalidade.toFixed(2))),
-      alunas: [],
-    };
-    setTurmasAdmin((prev) => [...prev, nova]);
-  }
-
-  function atualizarTurmaAdmin(
-    turmaId: string,
-    params: { nome: string; horario: string; sala: string; valorMensalidade: number }
-  ) {
-    const valorNovo = Math.max(0, Number(params.valorMensalidade.toFixed(2)));
-    setTurmasAdmin((prev) =>
-      prev.map((t) => {
-        if (t.id !== turmaId) return t;
-        return {
-          ...t,
-          nome: params.nome.trim(),
-          horario: params.horario.trim(),
-          sala: params.sala.trim() || 'Sala Principal',
-          valorMensalidade: valorNovo,
-          alunas: t.alunas.map((a) => {
-            const valorCalc = calcularValorMensalidade({
-              tipoPlano: a.tipoPlano,
-              valorBase: valorNovo,
-              tipoDesconto: a.tipoDesconto ?? null,
-              valorDesconto: a.valorDesconto ?? null,
-            });
-            return {
-              ...a,
-              valorMesAtual: a.statusMesAtual === 'pago' ? a.valorMesAtual : valorCalc,
-            };
-          }),
-        };
-      })
-    );
-  }
-
-  function cadastrarAlunaEmTurma(params: {
-    nome: string;
-    turmaId: string | null;
-    responsavelNome: string;
-    telefoneWhatsapp: string;
-    tipoPlano: TipoPlanoAluno;
-    tipoDesconto: TipoDesconto | null;
-    valorDesconto: number | null;
-  }): { valorFinal: number; turmaNome: string } {
-    const turma = params.turmaId
-      ? turmasAdmin.find((t) => t.id === params.turmaId) ?? null
-      : null;
-    const valorBase = turma?.valorMensalidade ?? 0;
-    const valorFinal = calcularValorMensalidade({
-      tipoPlano: params.tipoPlano,
-      valorBase,
-      tipoDesconto: params.tipoDesconto,
-      valorDesconto: params.valorDesconto,
-    });
-
-    const cores = ['#8A1538', '#0F766E', '#B45309', '#6D28D9', '#0369A1', '#BE185D'];
-    const novaAluna: AdminTurmaAlunaStatus = {
-      id: gerarId('aluno'),
-      nome: params.nome.trim(),
-      fotoUrl: null,
-      corAvatar: cores[Math.floor(Math.random() * cores.length)],
-      statusAluno: 'ativo',
-      autorizacaoImagem: true,
-      tipoPlano: params.tipoPlano,
-      tipoDesconto: params.tipoDesconto,
-      valorDesconto: params.valorDesconto,
-      descontoLabel: montarDescontoLabel(
-        params.tipoPlano,
-        params.tipoDesconto,
-        params.valorDesconto
-      ),
-      statusMesAtual: params.tipoPlano === 'bolsista_100' ? 'isento' : 'pendente',
-      valorMesAtual: valorFinal,
-      vencimentoMesAtual: obterDataLocalIso(),
-      responsavelNome: params.responsavelNome.trim() || params.nome.trim(),
-      telefoneWhatsapp: params.telefoneWhatsapp.trim() || null,
-    };
-
-    if (turma) {
-      setTurmasAdmin((prev) =>
-        prev.map((t) => (t.id === turma.id ? { ...t, alunas: [...t.alunas, novaAluna] } : t))
-      );
-      return { valorFinal, turmaNome: turma.nome };
-    }
-
-    setAlunasSemTurma((prev) => [...prev, novaAluna]);
-    return { valorFinal: 0, turmaNome: 'Sem turma' };
-  }
-
-  function vincularAlunaExistenteATurma(params: {
-    alunoId: string;
-    turmaDestinoId: string;
-    transferirDaTurmaAtual: boolean;
-    tipoPlano: TipoPlanoAluno;
-    tipoDesconto: TipoDesconto | null;
-    valorDesconto: number | null;
-  }): { alunoNome: string; turmaNome: string; valorFinal: number } | null {
-    const turmaDestino = turmasAdmin.find((t) => t.id === params.turmaDestinoId);
-    if (!turmaDestino) return null;
-
-    let origemAluna: AdminTurmaAlunaStatus | null =
-      alunasSemTurma.find((a) => a.id === params.alunoId) ?? null;
-
-    if (!origemAluna) {
-      for (const t of turmasAdmin) {
-        const achou = t.alunas.find((a) => a.id === params.alunoId);
-        if (achou) {
-          origemAluna = achou;
-          break;
-        }
-      }
-    }
-    if (!origemAluna) return null;
-
-    const valorFinal = calcularValorMensalidade({
-      tipoPlano: params.tipoPlano,
-      valorBase: turmaDestino.valorMensalidade,
-      tipoDesconto: params.tipoDesconto,
-      valorDesconto: params.valorDesconto,
-    });
-
-    const vinculada: AdminTurmaAlunaStatus = {
-      ...origemAluna,
-      tipoPlano: params.tipoPlano,
-      tipoDesconto: params.tipoDesconto,
-      valorDesconto: params.valorDesconto,
-      descontoLabel: montarDescontoLabel(
-        params.tipoPlano,
-        params.tipoDesconto,
-        params.valorDesconto
-      ),
-      statusMesAtual:
-        params.tipoPlano === 'bolsista_100'
-          ? 'isento'
-          : origemAluna.statusMesAtual === 'isento'
-            ? 'pendente'
-            : origemAluna.statusMesAtual,
-      valorMesAtual: valorFinal,
-    };
-
-    // Remove da lista de sem turma se estava la
-    setAlunasSemTurma((prev) => prev.filter((a) => a.id !== params.alunoId));
-
-    setTurmasAdmin((prev) =>
-      prev.map((t) => {
-        if (t.id === turmaDestino.id) {
-          const semDup = t.alunas.filter((a) => a.id !== params.alunoId);
-          return { ...t, alunas: [...semDup, vinculada] };
-        }
-        if (params.transferirDaTurmaAtual) {
-          return { ...t, alunas: t.alunas.filter((a) => a.id !== params.alunoId) };
-        }
-        return t;
-      })
-    );
-
-    if (isSupabaseConfigured) {
-      supabase
-        .from('matriculas_turma')
-        .upsert(
-          { aluno_id: params.alunoId, turma_id: params.turmaDestinoId, ativa: true },
-          { onConflict: 'aluno_id,turma_id' }
-        )
-        .then(() => {});
-    }
-
-    return { alunoNome: vinculada.nome, turmaNome: turmaDestino.nome, valorFinal };
-  }
-
-  function atualizarPlanoETurmaAluna(params: {
-    alunoId: string;
-    novaTurmaId: string;
-    tipoPlano: TipoPlanoAluno;
-    tipoDesconto: TipoDesconto | null;
-    valorDesconto: number | null;
-  }): { valorFinal: number; turmaNome: string } | null {
-    let alunaEncontrada: AdminTurmaAlunaStatus | null =
-      alunasSemTurma.find((a) => a.id === params.alunoId) ?? null;
-    if (!alunaEncontrada) {
-      for (const t of turmasAdmin) {
-        const a = t.alunas.find((al) => al.id === params.alunoId);
-        if (a) {
-          alunaEncontrada = a;
-          break;
-        }
-      }
-    }
-    const turmaDestino =
-      params.novaTurmaId === 'sem_turma'
-        ? null
-        : turmasAdmin.find((t) => t.id === params.novaTurmaId) ?? null;
-    if (!alunaEncontrada) return null;
-
-    const valorFinal = turmaDestino
-      ? calcularValorMensalidade({
-          tipoPlano: params.tipoPlano,
-          valorBase: turmaDestino.valorMensalidade,
-          tipoDesconto: params.tipoDesconto,
-          valorDesconto: params.valorDesconto,
-        })
-      : 0;
-
-    const atualizada: AdminTurmaAlunaStatus = {
-      ...alunaEncontrada,
-      tipoPlano: params.tipoPlano,
-      tipoDesconto: params.tipoDesconto,
-      valorDesconto: params.valorDesconto,
-      descontoLabel: montarDescontoLabel(
-        params.tipoPlano,
-        params.tipoDesconto,
-        params.valorDesconto
-      ),
-      statusMesAtual:
-        params.tipoPlano === 'bolsista_100'
-          ? 'isento'
-          : alunaEncontrada.statusMesAtual === 'isento'
-            ? 'pendente'
-            : alunaEncontrada.statusMesAtual,
-      valorMesAtual: valorFinal,
-    };
-
-    if (turmaDestino) {
-      setAlunasSemTurma((prev) => prev.filter((a) => a.id !== params.alunoId));
-      setTurmasAdmin((prev) =>
-        prev.map((t) => {
-          const semAluna = t.alunas.filter((a) => a.id !== params.alunoId);
-          if (t.id === turmaDestino.id) {
-            return { ...t, alunas: [...semAluna, atualizada] };
-          }
-          return { ...t, alunas: semAluna };
-        })
-      );
-    } else {
-      setTurmasAdmin((prev) =>
-        prev.map((t) => ({ ...t, alunas: t.alunas.filter((a) => a.id !== params.alunoId) }))
-      );
-      setAlunasSemTurma((prev) => [...prev.filter((a) => a.id !== params.alunoId), atualizada]);
-    }
-
-    return { valorFinal, turmaNome: turmaDestino?.nome ?? 'Sem turma' };
-  }
-
-  function atualizarCadastroAluna(params: {
-    alunoId: string;
-    nome: string;
-    responsavelNome: string;
-    telefoneWhatsapp: string;
-    statusAluno: 'ativo' | 'inativo';
-    autorizacaoImagem: boolean;
-    novaTurmaId: string;
-    tipoPlano: TipoPlanoAluno;
-    tipoDesconto: TipoDesconto | null;
-    valorDesconto: number | null;
-    medidaAlturaCm: number | null;
-    medidaBustoCm: number | null;
-    medidaCinturaCm: number | null;
-    medidaQuadrilCm: number | null;
-    tamanhoCollant: string | null;
-    numeracaoSapatilha: string | null;
-  }): { valorFinal: number; turmaNome: string } | null {
-    let alunaEncontrada: AdminTurmaAlunaStatus | null =
-      alunasSemTurma.find((a) => a.id === params.alunoId) ?? null;
-    if (!alunaEncontrada) {
-      for (const t of turmasAdmin) {
-        const a = t.alunas.find((al) => al.id === params.alunoId);
-        if (a) {
-          alunaEncontrada = a;
-          break;
-        }
-      }
-    }
-    const turmaDestino =
-      params.novaTurmaId === 'sem_turma'
-        ? null
-        : turmasAdmin.find((t) => t.id === params.novaTurmaId) ?? null;
-    if (!alunaEncontrada) return null;
-
-    const valorFinal = turmaDestino
-      ? calcularValorMensalidade({
-          tipoPlano: params.tipoPlano,
-          valorBase: turmaDestino.valorMensalidade,
-          tipoDesconto: params.tipoDesconto,
-          valorDesconto: params.valorDesconto,
-        })
-      : 0;
-
-    const atualizada: AdminTurmaAlunaStatus = {
-      ...alunaEncontrada,
-      nome: params.nome.trim() || alunaEncontrada.nome,
-      responsavelNome: params.responsavelNome.trim() || alunaEncontrada.responsavelNome,
-      telefoneWhatsapp: params.telefoneWhatsapp.trim() || null,
-      statusAluno: params.statusAluno,
-      autorizacaoImagem: params.autorizacaoImagem,
-      tipoPlano: params.tipoPlano,
-      tipoDesconto: params.tipoDesconto,
-      valorDesconto: params.valorDesconto,
-      descontoLabel: montarDescontoLabel(
-        params.tipoPlano,
-        params.tipoDesconto,
-        params.valorDesconto
-      ),
-      statusMesAtual:
-        params.tipoPlano === 'bolsista_100'
-          ? 'isento'
-          : alunaEncontrada.statusMesAtual === 'isento'
-            ? 'pendente'
-            : alunaEncontrada.statusMesAtual,
-      valorMesAtual: valorFinal,
-      medidaAlturaCm: params.medidaAlturaCm,
-      medidaBustoCm: params.medidaBustoCm,
-      medidaCinturaCm: params.medidaCinturaCm,
-      medidaQuadrilCm: params.medidaQuadrilCm,
-      tamanhoCollant: params.tamanhoCollant,
-      numeracaoSapatilha: params.numeracaoSapatilha,
-    };
-
-    if (turmaDestino) {
-      setAlunasSemTurma((prev) => prev.filter((a) => a.id !== params.alunoId));
-      setTurmasAdmin((prev) =>
-        prev.map((t) => {
-          const semAluna = t.alunas.filter((a) => a.id !== params.alunoId);
-          if (t.id === turmaDestino.id) {
-            return { ...t, alunas: [...semAluna, atualizada] };
-          }
-          return { ...t, alunas: semAluna };
-        })
-      );
-    } else {
-      setTurmasAdmin((prev) =>
-        prev.map((t) => ({ ...t, alunas: t.alunas.filter((a) => a.id !== params.alunoId) }))
-      );
-      setAlunasSemTurma((prev) => [...prev.filter((a) => a.id !== params.alunoId), atualizada]);
-    }
-
-    if (isSupabaseConfigured) {
-      supabase
-        .from('alunos')
-        .update({
-          nome_completo: atualizada.nome,
-          status: params.statusAluno,
-          autorizacao_imagem_ativa: params.autorizacaoImagem,
-          tipo_plano: params.tipoPlano,
-          tipo_desconto: params.tipoDesconto,
-          valor_desconto: params.valorDesconto,
-          medida_altura_cm: params.medidaAlturaCm,
-          medida_busto_cm: params.medidaBustoCm,
-          medida_cintura_cm: params.medidaCinturaCm,
-          medida_quadril_cm: params.medidaQuadrilCm,
-          tamanho_collant: params.tamanhoCollant,
-          numeracao_sapatilha: params.numeracaoSapatilha,
-        })
-        .eq('id', params.alunoId)
-        .then(() => {});
-    }
-
-    return { valorFinal, turmaNome: turmaDestino?.nome ?? 'Sem turma' };
-  }
-
   function criarAlbumAdmin(params: {
     ano: number;
     tituloEvento: string;
@@ -852,21 +426,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   function atualizarFotoAluna(alunoId: string, fotoUri: string) {
-    setTurmasAdmin((prev) =>
-      prev.map((t) => ({
-        ...t,
-        alunas: t.alunas.map((a) => (a.id === alunoId ? { ...a, fotoUrl: fotoUri } : a)),
-      }))
-    );
-    setAlunasSemTurma((prev) =>
-      prev.map((a) => (a.id === alunoId ? { ...a, fotoUrl: fotoUri } : a))
-    );
-    setAlunos((prev) =>
-      prev.map((a) => (a.id === alunoId ? { ...a, foto_url: fotoUri } : a))
-    );
+    atualizarFotoLocal(alunoId, fotoUri);
+    setAlunos((prev) => prev.map((a) => (a.id === alunoId ? { ...a, foto_url: fotoUri } : a)));
 
     if (isSupabaseConfigured) {
-      supabase.from('alunos').update({ foto_url: fotoUri }).eq('id', alunoId).then(() => {});
+      supabase.from('alunos').update({ foto_url: fotoUri }).eq('id', alunoId).then(({ error }) => {
+        if (error) console.warn('Falha ao gravar a foto da aluna:', error.message);
+      });
     }
   }
 
@@ -914,13 +480,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         adicionarFotosAlbumAdmin,
         atualizarFotoAluna,
         turmasAdmin,
-        setTurmasAdmin,
+        carregarTurmasAdmin,
         alunasSemTurma,
         criarTurmaAdmin,
         atualizarTurmaAdmin,
         cadastrarAlunaEmTurma,
         vincularAlunaExistenteATurma,
-        atualizarPlanoETurmaAluna,
         atualizarCadastroAluna,
         recarregarContexto,
         sair,

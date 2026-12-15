@@ -90,51 +90,37 @@ export default function AdminAlunosScreen() {
     []
   );
 
-  const listaUnificada = useMemo(
-    () => [
-      ...alunasSemTurma.map((a) => {
-        const meta = medidasBasePorId.get(a.id);
-        return {
-          aluna: a,
-          turmaId: 'sem_turma',
-          turmaNome: 'Sem turma',
-          valorTurma: 0,
-          statusAluno: a.statusAluno ?? meta?.status ?? 'ativo',
-          autorizacaoImagem:
-            a.autorizacaoImagem ?? meta?.autorizacao_imagem_ativa ?? true,
-          altura: a.medidaAlturaCm ?? meta?.medida_altura_cm ?? null,
-          busto: a.medidaBustoCm ?? meta?.medida_busto_cm ?? null,
-          cintura: a.medidaCinturaCm ?? meta?.medida_cintura_cm ?? null,
-          quadril: a.medidaQuadrilCm ?? meta?.medida_quadril_cm ?? null,
-          collant: a.tamanhoCollant ?? meta?.tamanho_collant ?? null,
-          sapatilha: a.numeracaoSapatilha ?? meta?.numeracao_sapatilha ?? null,
-          medidasAtualizadasEm: meta?.medidas_atualizadas_em ?? null,
-        };
-      }),
+  const listaUnificada = useMemo(() => {
+    const montarItem = (
+      a: AdminTurmaAlunaStatus,
+      turmaId: string,
+      turmaNome: string,
+      valorTurma: number
+    ) => {
+      const meta = medidasBasePorId.get(a.id);
+      return {
+        aluna: a,
+        turmaId,
+        turmaNome,
+        valorTurma,
+        statusAluno: a.statusAluno ?? meta?.status ?? 'ativo',
+        autorizacaoImagem: a.autorizacaoImagem ?? meta?.autorizacao_imagem_ativa ?? true,
+        altura: a.medidaAlturaCm ?? meta?.medida_altura_cm ?? null,
+        busto: a.medidaBustoCm ?? meta?.medida_busto_cm ?? null,
+        cintura: a.medidaCinturaCm ?? meta?.medida_cintura_cm ?? null,
+        quadril: a.medidaQuadrilCm ?? meta?.medida_quadril_cm ?? null,
+        collant: a.tamanhoCollant ?? meta?.tamanho_collant ?? null,
+        sapatilha: a.numeracaoSapatilha ?? meta?.numeracao_sapatilha ?? null,
+        medidasAtualizadasEm: a.medidasAtualizadasEm ?? meta?.medidas_atualizadas_em ?? null,
+      };
+    };
+    return [
+      ...alunasSemTurma.map((a) => montarItem(a, 'sem_turma', 'Sem turma', 0)),
       ...turmasAdmin.flatMap((t) =>
-        t.alunas.map((a) => {
-          const meta = medidasBasePorId.get(a.id);
-          return {
-            aluna: a,
-            turmaId: t.id,
-            turmaNome: t.nome,
-            valorTurma: t.valorMensalidade,
-            statusAluno: a.statusAluno ?? meta?.status ?? 'ativo',
-            autorizacaoImagem:
-              a.autorizacaoImagem ?? meta?.autorizacao_imagem_ativa ?? true,
-            altura: a.medidaAlturaCm ?? meta?.medida_altura_cm ?? null,
-            busto: a.medidaBustoCm ?? meta?.medida_busto_cm ?? null,
-            cintura: a.medidaCinturaCm ?? meta?.medida_cintura_cm ?? null,
-            quadril: a.medidaQuadrilCm ?? meta?.medida_quadril_cm ?? null,
-            collant: a.tamanhoCollant ?? meta?.tamanho_collant ?? null,
-            sapatilha: a.numeracaoSapatilha ?? meta?.numeracao_sapatilha ?? null,
-            medidasAtualizadasEm: meta?.medidas_atualizadas_em ?? null,
-          };
-        })
+        t.alunas.map((a) => montarItem(a, t.id, t.nome, t.valorMensalidade))
       ),
-    ],
-    [turmasAdmin, alunasSemTurma, medidasBasePorId]
-  );
+    ];
+  }, [turmasAdmin, alunasSemTurma, medidasBasePorId]);
 
   const filtrados = listaUnificada.filter((item) => {
     const matchTurma = filtroTurmaId === 'todas' || item.turmaId === filtroTurmaId;
@@ -197,7 +183,7 @@ export default function AdminAlunosScreen() {
     valorDesconto: planoInput === 'bolsista_parcial' ? parseDesconto(valorDescInput) : null,
   });
 
-  function salvarModal() {
+  async function salvarModal() {
     if (!nomeInput.trim()) {
       setFeedback('Informe o nome completo da aluna.');
       return;
@@ -218,7 +204,7 @@ export default function AdminAlunosScreen() {
         return;
       }
       const [altura, busto, cintura, quadril] = medidas.map((m) => m.parsed.numero);
-      const res = atualizarCadastroAluna({
+      const res = await atualizarCadastroAluna({
         alunoId: editandoAluna.aluna.id,
         nome: nomeInput,
         responsavelNome: respInput,
@@ -237,7 +223,11 @@ export default function AdminAlunosScreen() {
         numeracaoSapatilha: sapatilhaInput.trim() || null,
       });
 
-      if (res) {
+      if (!res.ok) {
+        setFeedback(res.erro);
+        return;
+      }
+      {
         setFeedback(
           `Cadastro de ${nomeInput.trim()} atualizado (${res.turmaNome}) — ${
             res.turmaNome === 'Sem turma'
@@ -249,7 +239,7 @@ export default function AdminAlunosScreen() {
         );
       }
     } else {
-      const res = cadastrarAlunaEmTurma({
+      const res = await cadastrarAlunaEmTurma({
         nome: nomeInput,
         turmaId: turmaIdInput === 'sem_turma' ? null : (turmaAlvoForm?.id ?? null),
         responsavelNome: respInput,
@@ -258,9 +248,11 @@ export default function AdminAlunosScreen() {
         tipoDesconto: planoInput === 'bolsista_parcial' ? tipoDescInput : null,
         valorDesconto: descNum,
       });
-      setFeedback(
-        `${nomeInput.trim()} cadastrada (${res.turmaNome})!`
-      );
+      if (!res.ok) {
+        setFeedback(res.erro);
+        return;
+      }
+      setFeedback(`${nomeInput.trim()} cadastrada (${res.turmaNome})!`);
     }
 
     setModalAberto(false);

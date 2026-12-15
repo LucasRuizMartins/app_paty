@@ -73,6 +73,7 @@ export interface AdminTurmaAlunaStatus {
   medidaQuadrilCm?: number | null;
   tamanhoCollant?: string | null;
   numeracaoSapatilha?: string | null;
+  medidasAtualizadasEm?: string | null;
 }
 
 export interface AdminTurmaResumo {

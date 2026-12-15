@@ -108,8 +108,14 @@ test('regressao (mobile/admin/index): persiste despesas com enum SQL, filtra mes
 test('regressao (mobile/admin/agenda): integra eventos_calendario e turmas com Supabase', () => {
   const src = fs.readFileSync(path.join(mobileRoot, 'app/(admin)/agenda.tsx'), 'utf8');
   assert.ok(src.includes("from('eventos_calendario')"));
-  assert.ok(src.includes("from('turmas')"));
   assert.ok(src.includes('.insert('));
+  // turmas/matriculas/alunas: leitura e gravacao centralizadas no hook (gravar antes de atualizar o estado)
+  const hook = fs.readFileSync(path.join(mobileRoot, 'src/contexts/useTurmasAdminState.ts'), 'utf8');
+  for (const tabela of ['turmas', 'grade_horaria', 'matriculas_turma', 'alunos']) {
+    assert.ok(hook.includes(`from('${tabela}')`), `hook deve acessar ${tabela}`);
+  }
+  assert.ok(hook.includes('.insert(') && hook.includes('.update(') && hook.includes('.upsert('));
+  assert.ok(!src.includes("from('turmas')"), 'tela nao deve gravar turmas direto');
 });
 
 test('regressao (mobile/admin/comunicacao): carrega turmas e envia turma_id selecionada ao publicar aviso', () => {
