@@ -1,0 +1,25 @@
+{
+  "name": "escola-ballet-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "overrides": {
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "scripts": {
+    "test": "npm run test:shared && npm run test:web && npm run test:mobile && npm run test:supabase",
+    "test:shared": "npm --workspace=@ballet/shared test",
+    "test:web": "npm --workspace=@ballet/web test",
+    "test:mobile": "npm --workspace=@ballet/mobile test",
+    "test:supabase": "node --test supabase/tests/*.test.ts",
+    "dev:web": "npm --workspace=@ballet/web run dev",
+    "build:web": "npm --workspace=@ballet/web run build",
+    "dev:mobile": "npm --workspace=@ballet/mobile run start",
+    "dev:mobile:web": "npm --workspace=@ballet/mobile run web",
+    "typecheck:mobile": "npm --workspace=@ballet/mobile run typecheck"
+  }
+}

@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+
+# Env files (mantem apenas .env.example versionado)
+.env
+.env.*
+!.env.example
+
+# Next.js / Vercel
+apps/web/.next/
+apps/web/out/
+apps/web/next-env.d.ts
+.vercel/
+
+# Expo / Mobile
+apps/mobile/.expo/
+apps/mobile/dist/
+apps/mobile/web-build/
+apps/mobile/expo-env.d.ts
+.metro-health-check*
+*.apk
+*.aab
+*.ipa
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Supabase CLI local
+supabase/.temp/
+supabase/.branches/
+
+# Build & Test outputs
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Logs, IDEs & OS (inclui arquivos ocultos do Windows/OneDrive)
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/

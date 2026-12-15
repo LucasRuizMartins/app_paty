@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Escola de Ballet",
+    "slug": "escola-de-ballet",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "escolaballet",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.escoladeballet.app"
+    },
+    "android": {
+      "package": "com.escoladeballet.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#9F1239"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}
